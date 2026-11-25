@@ -85,6 +85,7 @@ class RegistroController extends Controller
 
         return response()->json([
             'paso_actual' => $registro->paso_actual,
+            'verificado' => true,
             'biometria_validada' => $registro->biometria_validada,
         ]);
     }

@@ -455,5 +455,142 @@ class RegistroFlowTest extends TestCase
                 'reintentar' => false,
             ]);
     }
+
+    public function test_biometria_con_didit_aprueba_liveness_y_face_match(): void
+    {
+        Storage::fake('local');
+        config()->set('services.didit.api_key', 'test-api-key');
+
+        $frentePath = UploadedFile::fake()->image('frente.jpg')->store('registros/1', 'local');
+        $registro = Registro::query()->create([
+            'leg_numero' => 1001,
+            'dni' => '30123456',
+            'dni_frente_path' => $frentePath,
+            'didit_status' => 'Approved',
+            'paso_actual' => 4,
+        ]);
+
+        Http::fake([
+            '*/passive-liveness/' => Http::response([
+                'request_id' => 'req-live-ok',
+                'liveness' => [
+                    'status' => 'Approved',
+                    'score' => 96.4,
+                    'face_quality' => 88.2,
+                    'face_luminance' => 54.0,
+                    'warnings' => [],
+                ],
+            ], 200),
+            '*/face-match/' => Http::response([
+                'request_id' => 'req-match-ok',
+                'face_match' => [
+                    'status' => 'Approved',
+                    'score' => 93.1,
+                    'warnings' => [],
+                ],
+            ], 200),
+        ]);
+
+        $this->postJson("/api/v1/registro/{$registro->id}/biometria", [
+            'foto_biometrica' => UploadedFile::fake()->image('selfie.jpg'),
+        ])->assertOk()->assertJson([
+            'paso_actual' => 5,
+            'verificado' => true,
+            'biometria_validada' => true,
+        ]);
+
+        Http::assertSentCount(2);
+        $actualizado = $registro->fresh();
+        $this->assertTrue((bool) $actualizado?->biometria_validada);
+        $this->assertSame(5, $actualizado?->paso_actual);
+        $this->assertNotNull($actualizado?->foto_biometrica_path);
+        Storage::disk('local')->assertExists((string) $actualizado?->foto_biometrica_path);
+    }
+
+    public function test_biometria_rechaza_liveness_fallido_sin_llamar_face_match(): void
+    {
+        Storage::fake('local');
+        config()->set('services.didit.api_key', 'test-api-key');
+
+        $frentePath = UploadedFile::fake()->image('frente.jpg')->store('registros/1', 'local');
+        $registro = Registro::query()->create([
+            'leg_numero' => 1001,
+            'dni' => '30123456',
+            'dni_frente_path' => $frentePath,
+            'didit_status' => 'Approved',
+            'paso_actual' => 4,
+        ]);
+
+        Http::fake([
+            '*/passive-liveness/' => Http::response([
+                'request_id' => 'req-live-fail',
+                'liveness' => [
+                    'status' => 'Declined',
+                    'score' => 18.0,
+                    'warnings' => [
+                        ['risk' => 'SPOOF_DETECTED', 'log_type' => 'error'],
+                    ],
+                ],
+            ], 200),
+        ]);
+
+        $this->postJson("/api/v1/registro/{$registro->id}/biometria", [
+            'foto_biometrica' => UploadedFile::fake()->image('selfie.jpg'),
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors('foto_biometrica')
+            ->assertJson([
+                'verificado' => false,
+                'motivo' => 'liveness_fallido',
+                'campo' => 'foto_biometrica',
+                'accion' => 'repetir_selfie',
+                'reintentar' => true,
+            ]);
+
+        Http::assertSentCount(1);
+        $this->assertFalse((bool) $registro->fresh()?->biometria_validada);
+        $this->assertSame(4, $registro->fresh()?->paso_actual);
+    }
+
+    public function test_biometria_rechaza_face_match_cuando_no_coincide_rostro(): void
+    {
+        Storage::fake('local');
+        config()->set('services.didit.api_key', 'test-api-key');
+
+        $frentePath = UploadedFile::fake()->image('frente.jpg')->store('registros/1', 'local');
+        $registro = Registro::query()->create([
+            'leg_numero' => 1001,
+            'dni' => '30123456',
+            'dni_frente_path' => $frentePath,
+            'didit_status' => 'Approved',
+            'paso_actual' => 4,
+        ]);
+
+        Http::fake([
+            '*/passive-liveness/' => Http::response([
+                'request_id' => 'req-live-ok',
+                'liveness' => ['status' => 'Approved', 'score' => 95.0, 'warnings' => []],
+            ], 200),
+            '*/face-match/' => Http::response([
+                'request_id' => 'req-match-fail',
+                'face_match' => ['status' => 'Declined', 'score' => 31.2, 'warnings' => []],
+            ], 200),
+        ]);
+
+        $this->postJson("/api/v1/registro/{$registro->id}/biometria", [
+            'foto_biometrica' => UploadedFile::fake()->image('selfie.jpg'),
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors('foto_biometrica')
+            ->assertJson([
+                'verificado' => false,
+                'motivo' => 'rostro_no_coincide',
+                'campo' => 'foto_biometrica',
+                'accion' => 'repetir_selfie',
+                'reintentar' => true,
+            ]);
+
+        Http::assertSentCount(2);
+        $this->assertFalse((bool) $registro->fresh()?->biometria_validada);
+        $this->assertSame(4, $registro->fresh()?->paso_actual);
+    }
 }
 

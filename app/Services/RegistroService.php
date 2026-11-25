@@ -230,6 +230,28 @@ class RegistroService
             ]);
         }
 
+        if (empty($registro->dni_frente_path) || ! Storage::disk('local')->exists($registro->dni_frente_path)) {
+            throw ValidationException::withMessages([
+                'dni' => 'No se encontró la imagen del frente del DNI para comparar tu rostro. Repetí la verificación del DNI.',
+            ]);
+        }
+
+        $rateKey = "didit-biometria:{$registro->id}";
+        $maxAttempts = (int) config('services.didit.rate_limit_per_hour', 5);
+
+        if (RateLimiter::tooManyAttempts($rateKey, $maxAttempts)) {
+            $seconds = RateLimiter::availableIn($rateKey);
+            $minutos = max(1, (int) ceil($seconds / 60));
+
+            throw new HttpResponseException(response()->json([
+                'message' => "Superaste el límite de {$maxAttempts} intentos de verificación biométrica por hora. Volvé a intentar en {$minutos} min.",
+                'verificado' => false,
+                'motivo' => 'limite_intentos',
+                'reintentar' => false,
+                'retry_after_seconds' => $seconds,
+            ], 429));
+        }
+
         $path = $foto->store("registros/{$registro->id}", 'local');
         if ($path === false) {
             throw ValidationException::withMessages([
@@ -237,9 +259,165 @@ class RegistroService
             ]);
         }
 
+        $vendorData = "registro:{$registro->id}:legajo:{$registro->leg_numero}";
+
+        try {
+            $liveness = $this->diditService->verificarLiveness($foto, $vendorData);
+        } catch (DiditUnavailableException $e) {
+            Log::warning('Didit no disponible al verificar liveness biométrico', [
+                'registro_id' => $registro->id,
+                'mensaje' => $e->getMessage(),
+            ]);
+
+            throw new HttpResponseException(response()->json([
+                'message' => $e->getMessage(),
+                'errors' => ['foto_biometrica' => [$e->getMessage()]],
+                'verificado' => false,
+                'motivo' => 'servicio_no_disponible',
+                'reintentar' => true,
+            ], 503));
+        }
+
+        $diditPayload = is_array($registro->didit_payload) ? $registro->didit_payload : [];
+
+        if ($liveness['status'] !== 'Approved') {
+            RateLimiter::hit($rateKey, 3600);
+
+            $diditPayload['biometria'] = [
+                'liveness' => $liveness['raw'],
+            ];
+
+            $registro->forceFill([
+                'foto_biometrica_path' => $path,
+                'biometria_validada' => false,
+                'didit_payload' => $diditPayload,
+            ])->save();
+
+            Log::info('Resultado de liveness biométrico con Didit', [
+                'registro_id' => $registro->id,
+                'request_id' => $liveness['request_id'],
+                'status' => $liveness['status'],
+                'score' => $liveness['score'],
+                'http_status' => $liveness['http_status'],
+                'error_code' => $liveness['error_code'],
+            ]);
+
+            if ($liveness['status'] === 'In Review') {
+                $registro->forceFill(['estado' => Registro::ESTADO_REVISION_PENDIENTE])->save();
+
+                throw new DiditVerificationException(
+                    motivo: DiditMotivoMapper::MOTIVO_REVISION_MANUAL,
+                    campo: 'foto_biometrica',
+                    mensajes: ['Tu verificación biométrica quedó pendiente de revisión manual por RRHH. Te notificaremos cuando sea validada.'],
+                    calidad: ['selfie' => ['score' => $liveness['score'], 'face_quality' => $liveness['face_quality'], 'face_luminance' => $liveness['face_luminance']]],
+                    reintentar: false,
+                    accion: 'esperar_revision',
+                );
+            }
+
+            $mapeado = $this->motivoMapper->mapearLiveness($liveness);
+
+            throw new DiditVerificationException(
+                motivo: $mapeado['motivo'],
+                campo: $mapeado['campo'],
+                mensajes: $mapeado['mensajes'],
+                calidad: $mapeado['calidad'],
+                reintentar: true,
+                accion: $mapeado['accion'],
+            );
+        }
+
+        $refBytes = Storage::disk('local')->get($registro->dni_frente_path);
+        if (! is_string($refBytes) || $refBytes === '') {
+            throw ValidationException::withMessages([
+                'dni' => 'No se pudo leer la imagen del frente del DNI para comparar tu rostro. Repetí la verificación del DNI.',
+            ]);
+        }
+
+        $refMime = Storage::disk('local')->mimeType($registro->dni_frente_path) ?: 'image/jpeg';
+
+        try {
+            $faceMatch = $this->diditService->verificarFaceMatch(
+                $foto,
+                $refBytes,
+                basename($registro->dni_frente_path),
+                $refMime,
+                $vendorData,
+            );
+        } catch (DiditUnavailableException $e) {
+            Log::warning('Didit no disponible al verificar face match biométrico', [
+                'registro_id' => $registro->id,
+                'mensaje' => $e->getMessage(),
+            ]);
+
+            throw new HttpResponseException(response()->json([
+                'message' => $e->getMessage(),
+                'errors' => ['foto_biometrica' => [$e->getMessage()]],
+                'verificado' => false,
+                'motivo' => 'servicio_no_disponible',
+                'reintentar' => true,
+            ], 503));
+        }
+
+        RateLimiter::hit($rateKey, 3600);
+
+        $diditPayload['biometria'] = [
+            'liveness' => $liveness['raw'],
+            'face_match' => $faceMatch['raw'],
+        ];
+
+        $registro->forceFill([
+            'foto_biometrica_path' => $path,
+            'didit_payload' => $diditPayload,
+        ])->save();
+
+        Log::info('Resultado de verificación biométrica con Didit', [
+            'registro_id' => $registro->id,
+            'liveness_request_id' => $liveness['request_id'],
+            'liveness_status' => $liveness['status'],
+            'liveness_score' => $liveness['score'],
+            'face_match_request_id' => $faceMatch['request_id'],
+            'face_match_status' => $faceMatch['status'],
+            'face_match_score' => $faceMatch['score'],
+            'http_status' => $faceMatch['http_status'],
+            'error_code' => $faceMatch['error_code'],
+        ]);
+
+        if ($faceMatch['status'] === 'In Review') {
+            $registro->forceFill([
+                'biometria_validada' => false,
+                'estado' => Registro::ESTADO_REVISION_PENDIENTE,
+            ])->save();
+
+            throw new DiditVerificationException(
+                motivo: DiditMotivoMapper::MOTIVO_REVISION_MANUAL,
+                campo: 'foto_biometrica',
+                mensajes: ['Tu verificación biométrica quedó pendiente de revisión manual por RRHH. Te notificaremos cuando sea validada.'],
+                calidad: ['face_match' => ['score' => $faceMatch['score']]],
+                reintentar: false,
+                accion: 'esperar_revision',
+            );
+        }
+
+        if ($faceMatch['status'] !== 'Approved') {
+            $registro->forceFill(['biometria_validada' => false])->save();
+
+            $mapeado = $this->motivoMapper->mapearFaceMatch($faceMatch);
+
+            throw new DiditVerificationException(
+                motivo: $mapeado['motivo'],
+                campo: $mapeado['campo'],
+                mensajes: $mapeado['mensajes'],
+                calidad: $mapeado['calidad'],
+                reintentar: true,
+                accion: $mapeado['accion'],
+            );
+        }
+
         $registro->forceFill([
             'foto_biometrica_path' => $path,
             'biometria_validada' => true,
+            'estado' => Registro::ESTADO_EN_CURSO,
             'paso_actual' => 5,
         ])->save();
 

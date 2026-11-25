@@ -12,6 +12,12 @@ class DiditMotivoMapper
 
     public const MOTIVO_REVISION_MANUAL = 'revision_manual';
 
+    public const MOTIVO_LIVENESS_FALLIDO = 'liveness_fallido';
+
+    public const MOTIVO_ROSTRO_NO_COINCIDE = 'rostro_no_coincide';
+
+    public const MOTIVO_ROSTRO_NO_DETECTADO = 'rostro_no_detectado';
+
     /**
      * @var array<string, array{mensaje: string, campo: string, motivo: string, accion: string}>
      */
@@ -196,6 +202,121 @@ class DiditMotivoMapper
             'calidad' => [
                 'frente' => $calidadFrente,
                 'dorso' => $calidadDorso,
+            ],
+        ];
+    }
+
+    /**
+     * @param  array{
+     *     warnings?: list<array{risk: string, log_type?: ?string, short_description?: ?string, long_description?: ?string}>,
+     *     score?: ?float,
+     *     face_quality?: ?float,
+     *     face_luminance?: ?float,
+     *     error_code?: ?string
+     * }  $resultado
+     * @return array{
+     *     motivo: string,
+     *     campo: string,
+     *     accion: string,
+     *     mensajes: list<string>,
+     *     calidad: array<string, array<string, float|bool|string|null>|null>
+     * }
+     */
+    public function mapearLiveness(array $resultado): array
+    {
+        $warnings = $resultado['warnings'] ?? [];
+        $mensajes = [];
+        $motivo = self::MOTIVO_LIVENESS_FALLIDO;
+
+        foreach ($warnings as $warning) {
+            $risk = strtoupper(trim((string) ($warning['risk'] ?? '')));
+            if ($risk === '') {
+                continue;
+            }
+
+            if (str_contains($risk, 'NO_FACE') || str_contains($risk, 'FACE_NOT_DETECTED')) {
+                $motivo = self::MOTIVO_ROSTRO_NO_DETECTADO;
+                $mensajes[] = 'No pudimos detectar tu rostro en la selfie. Encuadrá bien tu cara con buena luz.';
+            } elseif (str_contains($risk, 'MULTIPLE_FACES')) {
+                $motivo = self::MOTIVO_ROSTRO_NO_DETECTADO;
+                $mensajes[] = 'Detectamos más de un rostro en la foto. Sacate la selfie solo, sin personas detrás.';
+            } elseif (str_contains($risk, 'SPOOF') || str_contains($risk, 'SCREEN') || str_contains($risk, 'PRINTED') || str_contains($risk, 'MASK') || str_contains($risk, 'DEEPFAKE')) {
+                $motivo = self::MOTIVO_LIVENESS_FALLIDO;
+                $mensajes[] = 'Necesitamos una selfie en vivo de tu rostro, no una foto de pantalla ni impresa.';
+            } elseif (str_contains($risk, 'QUALITY') || str_contains($risk, 'BLUR') || str_contains($risk, 'DARK') || str_contains($risk, 'LUMINANCE')) {
+                $mensajes[] = 'La selfie tiene poca luz o está borrosa. Buscá un lugar bien iluminado e intentá nuevamente.';
+            }
+        }
+
+        $mensajes = array_values(array_unique($mensajes));
+        if ($mensajes === []) {
+            $mensajes[] = 'No pudimos verificar que la selfie sea en vivo. Mirá de frente a la cámara en un lugar bien iluminado e intentá nuevamente.';
+        }
+
+        return [
+            'motivo' => $motivo,
+            'campo' => 'foto_biometrica',
+            'accion' => 'repetir_selfie',
+            'mensajes' => $mensajes,
+            'calidad' => [
+                'selfie' => [
+                    'score' => $resultado['score'] ?? null,
+                    'face_quality' => $resultado['face_quality'] ?? null,
+                    'face_luminance' => $resultado['face_luminance'] ?? null,
+                ],
+            ],
+        ];
+    }
+
+    /**
+     * @param  array{
+     *     warnings?: list<array{risk: string, log_type?: ?string, short_description?: ?string, long_description?: ?string}>,
+     *     score?: ?float,
+     *     error_code?: ?string
+     * }  $resultado
+     * @return array{
+     *     motivo: string,
+     *     campo: string,
+     *     accion: string,
+     *     mensajes: list<string>,
+     *     calidad: array<string, array<string, float|bool|string|null>|null>
+     * }
+     */
+    public function mapearFaceMatch(array $resultado): array
+    {
+        $warnings = $resultado['warnings'] ?? [];
+        $mensajes = [];
+        $motivo = self::MOTIVO_ROSTRO_NO_COINCIDE;
+
+        foreach ($warnings as $warning) {
+            $risk = strtoupper(trim((string) ($warning['risk'] ?? '')));
+            if ($risk === '') {
+                continue;
+            }
+
+            if (str_contains($risk, 'NO_FACE') || str_contains($risk, 'FACE_NOT_DETECTED')) {
+                $motivo = self::MOTIVO_ROSTRO_NO_DETECTADO;
+                $mensajes[] = 'No pudimos detectar claramente tu rostro para compararlo con el DNI. Intentá nuevamente con buena luz.';
+            } elseif (str_contains($risk, 'MULTIPLE_FACES')) {
+                $motivo = self::MOTIVO_ROSTRO_NO_DETECTADO;
+                $mensajes[] = 'Detectamos más de un rostro en la selfie. Sacate la foto solo y de frente.';
+            }
+        }
+
+        $mensajes = array_values(array_unique($mensajes));
+        if ($mensajes === []) {
+            $mensajes[] = 'Tu selfie no coincide con la foto del DNI. Buscá buena luz, sacate lentes o gorra e intentá nuevamente.';
+        }
+
+        return [
+            'motivo' => $motivo,
+            'campo' => 'foto_biometrica',
+            'accion' => 'repetir_selfie',
+            'mensajes' => $mensajes,
+            'calidad' => [
+                'face_match' => [
+                    'score' => $resultado['score'] ?? null,
+                ],
             ],
         ];
     }

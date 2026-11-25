@@ -30,6 +30,7 @@ class DiditVerificationException extends RuntimeException implements Responsable
         $errors = match ($this->campo) {
             'dni_dorso' => ['dni_dorso' => [$mensajePrincipal], 'dni_frente' => [$mensajePrincipal]],
             'ambos' => ['dni_frente' => [$mensajePrincipal], 'dni_dorso' => [$mensajePrincipal]],
+            'foto_biometrica' => ['foto_biometrica' => [$mensajePrincipal]],
             default => ['dni_frente' => [$mensajePrincipal]],
         };
 

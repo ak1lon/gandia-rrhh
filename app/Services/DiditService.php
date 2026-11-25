@@ -26,15 +26,6 @@ class DiditService
      */
     public function verificarDocumento(UploadedFile $frente, UploadedFile $dorso, string $vendorData): array
     {
-        $apiKey = trim((string) config('services.didit.api_key'));
-        $baseUrl = rtrim((string) config('services.didit.base_url', 'https://verification.didit.me/v3'), '/');
-        $timeout = (int) config('services.didit.timeout', 30);
-        $connectTimeout = (int) config('services.didit.connect_timeout', 10);
-
-        if ($apiKey === '') {
-            throw new DiditUnavailableException('El servicio de verificación de identidad no está disponible temporalmente. Reintentá en unos minutos.');
-        }
-
         $frenteBytes = file_get_contents($frente->getRealPath());
         $dorsoBytes = file_get_contents($dorso->getRealPath());
 
@@ -47,8 +38,147 @@ class DiditService
         $frenteMime = $frente->getMimeType() ?: ($frente->getClientMimeType() ?: 'image/jpeg');
         $dorsoMime = $dorso->getMimeType() ?: ($dorso->getClientMimeType() ?: 'image/jpeg');
 
+        [$payload, $httpStatus] = $this->enviarMultipart(
+            '/id-verification/',
+            [
+                ['name' => 'front_image', 'contents' => $frenteBytes, 'filename' => $frenteNombre, 'mime' => $frenteMime],
+                ['name' => 'back_image', 'contents' => $dorsoBytes, 'filename' => $dorsoNombre, 'mime' => $dorsoMime],
+            ],
+            [
+                'save_api_request' => 'true',
+                'vendor_data' => $vendorData,
+            ],
+        );
+
+        return $this->normalizarRespuesta($payload, $httpStatus);
+    }
+
+    /**
+     * @return array{
+     *     request_id: ?string,
+     *     status: string,
+     *     score: ?float,
+     *     face_quality: ?float,
+     *     face_luminance: ?float,
+     *     warnings: list<array{risk: string, log_type: ?string, short_description: ?string, long_description: ?string}>,
+     *     error_code: ?string,
+     *     http_status: int,
+     *     raw: array<string, mixed>
+     * }
+     */
+    public function verificarLiveness(UploadedFile $selfie, string $vendorData): array
+    {
+        $selfieBytes = file_get_contents($selfie->getRealPath());
+        if ($selfieBytes === false) {
+            throw new DiditUnavailableException('No se pudo leer la foto biométrica cargada. Reintentá en unos minutos.');
+        }
+
+        $selfieNombre = $selfie->getClientOriginalName() ?: 'selfie.jpg';
+        $selfieMime = $selfie->getMimeType() ?: ($selfie->getClientMimeType() ?: 'image/jpeg');
+
+        [$payload, $httpStatus] = $this->enviarMultipart(
+            '/passive-liveness/',
+            [
+                ['name' => 'user_image', 'contents' => $selfieBytes, 'filename' => $selfieNombre, 'mime' => $selfieMime],
+            ],
+            [
+                'save_api_request' => 'true',
+                'vendor_data' => $vendorData,
+            ],
+        );
+
+        $liveness = is_array($payload['liveness'] ?? null) ? $payload['liveness'] : [];
+        $errorCode = $this->extraerErrorCode($payload, $liveness, $httpStatus, 'LIVENESS_FAILED');
+        $status = (string) ($liveness['status'] ?? ($httpStatus >= 400 ? 'Declined' : 'Unknown'));
+        $warnings = $this->extraerWarnings($liveness, $payload, $errorCode);
+        $requestId = $payload['request_id'] ?? $liveness['request_id'] ?? null;
+
+        return [
+            'request_id' => is_scalar($requestId) && (string) $requestId !== '' ? (string) $requestId : null,
+            'status' => $status,
+            'score' => is_numeric($liveness['score'] ?? null) ? (float) $liveness['score'] : null,
+            'face_quality' => is_numeric($liveness['face_quality'] ?? null) ? (float) $liveness['face_quality'] : null,
+            'face_luminance' => is_numeric($liveness['face_luminance'] ?? null) ? (float) $liveness['face_luminance'] : null,
+            'warnings' => $warnings,
+            'error_code' => $errorCode,
+            'http_status' => $httpStatus,
+            'raw' => $payload,
+        ];
+    }
+
+    /**
+     * @return array{
+     *     request_id: ?string,
+     *     status: string,
+     *     score: ?float,
+     *     warnings: list<array{risk: string, log_type: ?string, short_description: ?string, long_description: ?string}>,
+     *     error_code: ?string,
+     *     http_status: int,
+     *     raw: array<string, mixed>
+     * }
+     */
+    public function verificarFaceMatch(
+        UploadedFile $selfie,
+        string $refImageBytes,
+        string $refImageName,
+        string $refImageMime,
+        string $vendorData,
+    ): array {
+        $selfieBytes = file_get_contents($selfie->getRealPath());
+        if ($selfieBytes === false || $refImageBytes === '') {
+            throw new DiditUnavailableException('No se pudieron leer las imágenes para comparar el rostro. Reintentá en unos minutos.');
+        }
+
+        $selfieNombre = $selfie->getClientOriginalName() ?: 'selfie.jpg';
+        $selfieMime = $selfie->getMimeType() ?: ($selfie->getClientMimeType() ?: 'image/jpeg');
+
+        [$payload, $httpStatus] = $this->enviarMultipart(
+            '/face-match/',
+            [
+                ['name' => 'user_image', 'contents' => $selfieBytes, 'filename' => $selfieNombre, 'mime' => $selfieMime],
+                ['name' => 'ref_image', 'contents' => $refImageBytes, 'filename' => $refImageName, 'mime' => $refImageMime],
+            ],
+            [
+                'save_api_request' => 'true',
+                'vendor_data' => $vendorData,
+            ],
+        );
+
+        $faceMatch = is_array($payload['face_match'] ?? null) ? $payload['face_match'] : [];
+        $errorCode = $this->extraerErrorCode($payload, $faceMatch, $httpStatus, 'FACE_MATCH_FAILED');
+        $status = (string) ($faceMatch['status'] ?? ($httpStatus >= 400 ? 'Declined' : 'Unknown'));
+        $warnings = $this->extraerWarnings($faceMatch, $payload, $errorCode);
+        $requestId = $payload['request_id'] ?? $faceMatch['request_id'] ?? null;
+
+        return [
+            'request_id' => is_scalar($requestId) && (string) $requestId !== '' ? (string) $requestId : null,
+            'status' => $status,
+            'score' => is_numeric($faceMatch['score'] ?? null) ? (float) $faceMatch['score'] : null,
+            'warnings' => $warnings,
+            'error_code' => $errorCode,
+            'http_status' => $httpStatus,
+            'raw' => $payload,
+        ];
+    }
+
+    /**
+     * @param  list<array{name: string, contents: string, filename: string, mime: string}>  $files
+     * @param  array<string, string>  $fields
+     * @return array{0: array<string, mixed>, 1: int}
+     */
+    private function enviarMultipart(string $endpoint, array $files, array $fields): array
+    {
+        $apiKey = trim((string) config('services.didit.api_key'));
+        $baseUrl = rtrim((string) config('services.didit.base_url', 'https://verification.didit.me/v3'), '/');
+        $timeout = (int) config('services.didit.timeout', 30);
+        $connectTimeout = (int) config('services.didit.connect_timeout', 10);
+
+        if ($apiKey === '') {
+            throw new DiditUnavailableException('El servicio de verificación de identidad no está disponible temporalmente. Reintentá en unos minutos.');
+        }
+
         try {
-            $response = Http::withHeaders(['x-api-key' => $apiKey])
+            $request = Http::withHeaders(['x-api-key' => $apiKey])
                 ->timeout($timeout)
                 ->connectTimeout($connectTimeout)
                 ->retry(
@@ -66,13 +196,18 @@ class DiditService
                         return false;
                     },
                     throw: false
-                )
-                ->attach('front_image', $frenteBytes, $frenteNombre, ['Content-Type' => $frenteMime])
-                ->attach('back_image', $dorsoBytes, $dorsoNombre, ['Content-Type' => $dorsoMime])
-                ->post("{$baseUrl}/id-verification/", [
-                    'save_api_request' => 'true',
-                    'vendor_data' => $vendorData,
-                ]);
+                );
+
+            foreach ($files as $file) {
+                $request = $request->attach(
+                    $file['name'],
+                    $file['contents'],
+                    $file['filename'],
+                    ['Content-Type' => $file['mime']],
+                );
+            }
+
+            $response = $request->post("{$baseUrl}{$endpoint}", $fields);
         } catch (Throwable $e) {
             throw new DiditUnavailableException(
                 'El servicio de verificación de identidad no está disponible temporalmente. Reintentá en unos minutos.'
@@ -88,7 +223,7 @@ class DiditService
         /** @var array<string, mixed> $payload */
         $payload = is_array($response->json()) ? $response->json() : [];
 
-        return $this->normalizarRespuesta($payload, $response->status());
+        return [$payload, $response->status()];
     }
 
     /**
@@ -111,37 +246,7 @@ class DiditService
 
         $errorCode = $this->extraerErrorCode($payload, $verificacion, $httpStatus);
         $status = (string) ($verificacion['status'] ?? ($httpStatus >= 400 ? 'Declined' : 'Unknown'));
-
-        $rawWarnings = $verificacion['warnings'] ?? $payload['warnings'] ?? [];
-        $warnings = [];
-        if (is_array($rawWarnings)) {
-            foreach ($rawWarnings as $item) {
-                if (is_array($item) && isset($item['risk'])) {
-                    $warnings[] = [
-                        'risk' => strtoupper(trim((string) $item['risk'])),
-                        'log_type' => isset($item['log_type']) ? (string) $item['log_type'] : null,
-                        'short_description' => isset($item['short_description']) ? (string) $item['short_description'] : null,
-                        'long_description' => isset($item['long_description']) ? (string) $item['long_description'] : null,
-                    ];
-                } elseif (is_string($item) && trim($item) !== '') {
-                    $warnings[] = [
-                        'risk' => strtoupper(trim($item)),
-                        'log_type' => 'error',
-                        'short_description' => null,
-                        'long_description' => null,
-                    ];
-                }
-            }
-        }
-
-        if ($errorCode !== null && ! collect($warnings)->contains('risk', $errorCode)) {
-            $warnings[] = [
-                'risk' => $errorCode,
-                'log_type' => 'error',
-                'short_description' => isset($payload['detail']) && is_string($payload['detail']) ? $payload['detail'] : null,
-                'long_description' => null,
-            ];
-        }
+        $warnings = $this->extraerWarnings($verificacion, $payload, $errorCode);
 
         $frenteScoreRaw = $verificacion['front_image_quality_score'] ?? $payload['front_image_quality_score'] ?? null;
         $dorsoScoreRaw = $verificacion['back_image_quality_score'] ?? $payload['back_image_quality_score'] ?? null;
@@ -207,11 +312,56 @@ class DiditService
     }
 
     /**
+     * @param  array<string, mixed>  $seccion
+     * @param  array<string, mixed>  $payload
+     * @return list<array{risk: string, log_type: ?string, short_description: ?string, long_description: ?string}>
+     */
+    private function extraerWarnings(array $seccion, array $payload, ?string $errorCode): array
+    {
+        $rawWarnings = $seccion['warnings'] ?? $payload['warnings'] ?? [];
+        $warnings = [];
+        if (is_array($rawWarnings)) {
+            foreach ($rawWarnings as $item) {
+                if (is_array($item) && isset($item['risk'])) {
+                    $warnings[] = [
+                        'risk' => strtoupper(trim((string) $item['risk'])),
+                        'log_type' => isset($item['log_type']) ? (string) $item['log_type'] : null,
+                        'short_description' => isset($item['short_description']) ? (string) $item['short_description'] : null,
+                        'long_description' => isset($item['long_description']) ? (string) $item['long_description'] : null,
+                    ];
+                } elseif (is_string($item) && trim($item) !== '') {
+                    $warnings[] = [
+                        'risk' => strtoupper(trim($item)),
+                        'log_type' => 'error',
+                        'short_description' => null,
+                        'long_description' => null,
+                    ];
+                }
+            }
+        }
+
+        if ($errorCode !== null && ! collect($warnings)->contains('risk', $errorCode)) {
+            $warnings[] = [
+                'risk' => $errorCode,
+                'log_type' => 'error',
+                'short_description' => isset($payload['detail']) && is_string($payload['detail']) ? $payload['detail'] : null,
+                'long_description' => null,
+            ];
+        }
+
+        return $warnings;
+    }
+
+    /**
      * @param  array<string, mixed>  $payload
      * @param  array<string, mixed>  $verificacion
      */
-    private function extraerErrorCode(array $payload, array $verificacion, int $httpStatus): ?string
-    {
+    private function extraerErrorCode(
+        array $payload,
+        array $verificacion,
+        int $httpStatus,
+        string $defaultClientError = 'COULD_NOT_RECOGNIZE_DOCUMENT',
+    ): ?string {
         $candidates = [
             $payload['error_code'] ?? null,
             $payload['code'] ?? null,
@@ -236,7 +386,7 @@ class DiditService
         }
 
         if ($httpStatus >= 400 && $httpStatus < 500) {
-            return 'COULD_NOT_RECOGNIZE_DOCUMENT';
+            return $defaultClientError;
         }
 
         return null;
