@@ -19,54 +19,53 @@
                 <span>Tablero</span>
             </a>
 
+            <a href="{{ route('rrhh.escritorio') }}" class="flex items-center justify-between px-4 py-2.5 rounded-xl {{ request()->routeIs('rrhh.escritorio') ? 'bg-[#28323c] text-white font-semibold' : 'hover:text-white hover:bg-[#222b34]' }} transition">
+                <div class="flex items-center gap-3.5">
+                    <i data-lucide="monitor" class="w-4 h-4"></i>
+                    <span>Escritorio RR.HH</span>
+                </div>
+                <span class="bg-[#b3493b] text-white text-[10px] font-bold px-2 py-0.5 rounded-full">17</span>
+            </a>
+
+            <a href="{{ route('rrhh.gerencia') }}" class="flex items-center gap-3.5 px-4 py-2.5 rounded-xl {{ request()->routeIs('rrhh.gerencia') ? 'bg-[#28323c] text-white font-semibold' : 'hover:text-white hover:bg-[#222b34]' }} transition">
+                <i data-lucide="award" class="w-4 h-4"></i>
+                <span>Gerencia</span>
+            </a>
+
+            <a href="{{ route('rrhh.legajo.menu') }}" class="flex items-center gap-3.5 px-4 py-2.5 rounded-xl {{ request()->routeIs('rrhh.legajo.*', 'rrhh.observaciones') ? 'bg-[#28323c] text-white font-semibold' : 'hover:text-white hover:bg-[#222b34]' }} transition">
+                <i data-lucide="id-card" class="w-4 h-4"></i>
+                <span>Legajo Digital</span>
+            </a>
+
+            <a href="{{ route('rrhh.situacion-familiar', ['origen' => 'escritorio']) }}" class="flex items-center gap-3.5 px-4 py-2.5 rounded-xl {{ request()->routeIs('rrhh.situacion-familiar') ? 'bg-[#28323c] text-white font-semibold' : 'hover:text-white hover:bg-[#222b34]' }} transition">
+                <i data-lucide="users-2" class="w-4 h-4"></i>
+                <span>Situación Familiar</span>
+            </a>
+
+            <a href="{{ route('rrhh.postulaciones.tablero', ['origen' => 'escritorio']) }}" class="flex items-center gap-3.5 px-4 py-2.5 rounded-xl {{ request()->routeIs('rrhh.postulaciones.*') ? 'bg-[#28323c] text-white font-semibold' : 'hover:text-white hover:bg-[#222b34]' }} transition">
+                <i data-lucide="user-plus" class="w-4 h-4"></i>
+                <span>Postulaciones</span>
+            </a>
+
             <a href="{{ route('cola-revision.index') }}" class="flex items-center gap-3.5 px-4 py-2.5 rounded-xl {{ request()->routeIs('cola-revision.*') ? 'bg-[#28323c] text-white font-semibold' : 'hover:text-white hover:bg-[#222b34]' }} transition">
                 <i data-lucide="bell" class="w-4 h-4"></i>
                 <span>Notificaciones</span>
             </a>
 
-            <a href="#" class="flex items-center gap-3.5 px-4 py-2.5 rounded-xl hover:text-white hover:bg-[#222b34] transition">
-                <i data-lucide="users-2" class="w-4 h-4"></i>
-                <span>Padrón</span>
-            </a>
+            <div class="pt-3 pb-1 px-4 text-[10px] font-bold uppercase tracking-widest text-[#5d6671]">
+                Consola Acceso
+            </div>
 
-            <a href="#" class="flex items-center gap-3.5 px-4 py-2.5 rounded-xl hover:text-white hover:bg-[#222b34] transition">
+            <a href="{{ route('rrhh.legajo.consulta') }}" class="flex items-center gap-3.5 px-4 py-2 rounded-xl hover:text-white hover:bg-[#222b34] transition">
                 <i data-lucide="user" class="w-4 h-4"></i>
-                <span>Personas</span>
+                <span>Padrón / Personas</span>
             </a>
 
-            <a href="#" class="flex items-center justify-between px-4 py-2.5 rounded-xl hover:text-white hover:bg-[#222b34] transition">
+            <a href="{{ route('rrhh.observaciones', ['modo' => 'abm']) }}" class="flex items-center justify-between px-4 py-2 rounded-xl hover:text-white hover:bg-[#222b34] transition">
                 <div class="flex items-center gap-3.5">
-                    <i data-lucide="shield-alert" class="w-4 h-4"></i>
-                    <span>Cola de revisión</span>
+                    <i data-lucide="clipboard-list" class="w-4 h-4"></i>
+                    <span>Observaciones</span>
                 </div>
-            </a>
-
-            <a href="#" class="flex items-center gap-3.5 px-4 py-2.5 rounded-xl hover:text-white hover:bg-[#222b34] transition">
-                <i data-lucide="send" class="w-4 h-4"></i>
-                <span>Envíos</span>
-            </a>
-
-            <a href="#" class="flex items-center justify-between px-4 py-2.5 rounded-xl hover:text-white hover:bg-[#222b34] transition">
-                <div class="flex items-center gap-3.5">
-                    <i data-lucide="message-square" class="w-4 h-4"></i>
-                    <span>Casos</span>
-                </div>
-                <span class="bg-[#2a343e] text-gray-400 text-xs px-2 py-0.5 rounded-full">3</span>
-            </a>
-
-            <a href="#" class="flex items-center gap-3.5 px-4 py-2.5 rounded-xl hover:text-white hover:bg-[#222b34] transition">
-                <i data-lucide="trending-up" class="w-4 h-4"></i>
-                <span>Reportes</span>
-            </a>
-
-            <a href="#" class="flex items-center gap-3.5 px-4 py-2.5 rounded-xl hover:text-white hover:bg-[#222b34] transition">
-                <i data-lucide="settings" class="w-4 h-4"></i>
-                <span>Configuración</span>
-            </a>
-
-            <a href="#" class="flex items-center gap-3.5 px-4 py-2.5 rounded-xl hover:text-white hover:bg-[#222b34] transition">
-                <i data-lucide="clipboard-list" class="w-4 h-4"></i>
-                <span>Auditoría</span>
             </a>
         </nav>
     </div>

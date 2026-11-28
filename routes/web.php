@@ -1,7 +1,10 @@
 <?php
 
+use App\Http\Controllers\PushNotificationController;
+use App\Http\Controllers\RrhhModuleController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
     if (Auth::check()) {
@@ -38,15 +41,28 @@ Route::get('/dashboard', function () {
 })->middleware('auth')->name('dashboard');
 
 Route::middleware('auth')->group(function () {
-    Route::get('/cola-revision', [\App\Http\Controllers\PushNotificationController::class, 'index'])->name('cola-revision.index');
-    Route::post('/cola-revision', [\App\Http\Controllers\PushNotificationController::class, 'store'])->name('cola-revision.store');
-    Route::patch('/cola-revision/{notification}/cancelar', [\App\Http\Controllers\PushNotificationController::class, 'cancel'])
+    Route::get('/cola-revision', [PushNotificationController::class, 'index'])->name('cola-revision.index');
+    Route::post('/cola-revision', [PushNotificationController::class, 'store'])->name('cola-revision.store');
+    Route::patch('/cola-revision/{notification}/cancelar', [PushNotificationController::class, 'cancel'])
         ->whereNumber('notification')
         ->name('cola-revision.cancel');
-    Route::post('/cola-revision/{notification}/enviar-ahora', [\App\Http\Controllers\PushNotificationController::class, 'sendNow'])
+    Route::post('/cola-revision/{notification}/enviar-ahora', [PushNotificationController::class, 'sendNow'])
         ->whereNumber('notification')
         ->name('cola-revision.send-now');
-    Route::patch('/cola-revision/{notification}/reprogramar', [\App\Http\Controllers\PushNotificationController::class, 'reschedule'])
+    Route::patch('/cola-revision/{notification}/reprogramar', [PushNotificationController::class, 'reschedule'])
         ->whereNumber('notification')
         ->name('cola-revision.reschedule');
+
+    Route::prefix('rrhh')->name('rrhh.')->group(function () {
+        Route::get('/', [RrhhModuleController::class, 'escritorio'])->name('escritorio');
+        Route::get('/gerencia', [RrhhModuleController::class, 'gerencia'])->name('gerencia');
+        Route::get('/legajo-digital', [RrhhModuleController::class, 'legajoMenu'])->name('legajo.menu');
+        Route::get('/legajo-digital/consulta', [RrhhModuleController::class, 'legajoConsulta'])->name('legajo.consulta');
+        Route::get('/observaciones', [RrhhModuleController::class, 'observaciones'])->name('observaciones');
+        Route::get('/situacion-familiar', [RrhhModuleController::class, 'situacionFamiliar'])->name('situacion-familiar');
+        Route::get('/postulaciones/tablero', [RrhhModuleController::class, 'postulacionesTablero'])->name('postulaciones.tablero');
+        Route::get('/postulaciones/{tipo}', [RrhhModuleController::class, 'postulacionesListado'])
+            ->whereIn('tipo', ['consolidados', 'valorados'])
+            ->name('postulaciones.listado');
+    });
 });
