@@ -9,20 +9,34 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::create('push_notification_recipient_tracking', function (Blueprint $table): void {
-            $table->id();
-            $table->foreignId('push_notification_id')
-                ->constrained('push_notifications')
-                ->cascadeOnDelete();
-            $table->unsignedBigInteger('user_id');
-            $table->timestamp('sent_at')->nullable();
-            $table->timestamp('received_at')->nullable();
-            $table->timestamp('opened_at')->nullable();
-            $table->timestamp('read_at')->nullable();
-            $table->timestamps();
-            $table->unique(['push_notification_id', 'user_id'], 'notification_recipient_tracking_unique');
-            $table->index(['user_id', 'read_at'], 'notification_recipient_tracking_user_read_idx');
-        });
+        $trackingTable = 'push_notification_recipient_tracking';
+        if (! Schema::hasTable($trackingTable)) {
+            Schema::create($trackingTable, function (Blueprint $table): void {
+                $table->id();
+                $table->unsignedBigInteger('push_notification_id');
+                $table->unsignedBigInteger('user_id');
+                $table->timestamp('sent_at')->nullable();
+                $table->timestamp('received_at')->nullable();
+                $table->timestamp('opened_at')->nullable();
+                $table->timestamp('read_at')->nullable();
+                $table->timestamps();
+                $table->unique(['push_notification_id', 'user_id'], 'notification_recipient_tracking_unique');
+                $table->index(['user_id', 'read_at'], 'notification_recipient_tracking_user_read_idx');
+            });
+        }
+
+        $hasNotificationForeignKey = collect(Schema::getForeignKeys($trackingTable))
+            ->contains(static fn (array $foreignKey): bool => in_array('push_notification_id', $foreignKey['columns'], true)
+                && $foreignKey['foreign_table'] === 'push_notifications');
+
+        if (! $hasNotificationForeignKey) {
+            Schema::table($trackingTable, function (Blueprint $table): void {
+                $table->foreign('push_notification_id', 'pn_rec_tracking_push_fk')
+                    ->references('id')
+                    ->on('push_notifications')
+                    ->cascadeOnDelete();
+            });
+        }
 
         DB::table('push_notifications')
             ->whereNotNull('sent_at')
