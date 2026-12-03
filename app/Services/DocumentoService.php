@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Documento;
+use App\Models\DocumentoPublicacion;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -11,6 +12,34 @@ use Illuminate\Validation\ValidationException;
 
 class DocumentoService
 {
+    public function asignarPublicacionAUsuario(DocumentoPublicacion $publicacion, User $usuario): bool
+    {
+        if ($usuario->role !== 'empleado' || ! $publicacion->activo) {
+            return false;
+        }
+
+        $documento = Documento::query()->firstOrCreate(
+            [
+                'user_id' => $usuario->id,
+                'codigo' => $publicacion->codigo,
+            ],
+            [
+                'tipo' => Documento::TIPO_RECIBO_SUELDO,
+                'titulo' => $publicacion->titulo,
+                'descripcion' => $publicacion->descripcion,
+                'periodo' => $publicacion->periodo,
+                'estado_firma' => Documento::ESTADO_PENDIENTE,
+                'requiere_firma' => $publicacion->requiere_firma,
+                'fecha_publicacion' => $publicacion->fecha_publicacion,
+                'fecha_vencimiento' => $publicacion->fecha_vencimiento,
+                'es_ejemplo' => $publicacion->es_ejemplo,
+                'archivo_path' => $publicacion->archivo_path,
+            ],
+        );
+
+        return $documento->wasRecentlyCreated;
+    }
+
     /**
      * @param  array<string, mixed>  $datos
      */

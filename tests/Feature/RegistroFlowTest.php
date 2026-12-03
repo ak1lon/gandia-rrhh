@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Models\Documento;
+use App\Models\DocumentoPublicacion;
 use App\Models\Legajo;
 use App\Models\Registro;
 use App\Models\User;
@@ -70,6 +72,21 @@ class RegistroFlowTest extends TestCase
 
     public function test_flujo_completo_crea_usuario_y_permite_login(): void
     {
+        Storage::fake('local');
+        $archivoRecibo = 'documentos/recibos/noviembre.pdf';
+        Storage::disk('local')->put($archivoRecibo, "%PDF-1.4\nrecibo ficticio");
+        DocumentoPublicacion::query()->create([
+            'codigo' => 'recibo-sueldo-11-2026',
+            'titulo' => 'Recibo de haberes · 11/2026',
+            'descripcion' => 'Recibo ficticio de prueba.',
+            'periodo' => '11/2026',
+            'archivo_path' => $archivoRecibo,
+            'fecha_publicacion' => '2026-12-03',
+            'requiere_firma' => true,
+            'activo' => true,
+            'es_ejemplo' => true,
+        ]);
+
         $registroId = $this->postJson('/api/v1/registro/iniciar', [
             'legajo_o_dni' => '1001',
             'leg_numero' => 1001,
@@ -97,7 +114,7 @@ class RegistroFlowTest extends TestCase
             'acepta_declaracion' => true,
             'email' => 'juanperez@gmail.com',
             'password' => 'MiPasswordSegura123',
-            'clave_firma' => '123456',
+            'clave_firma' => '987654',
             'rubrica' => 'iVBORw0KGgo=',
         ])->assertCreated()->assertJson(['estado' => 'completado']);
 
@@ -105,6 +122,12 @@ class RegistroFlowTest extends TestCase
         $this->assertSame('juanperez@gmail.com', $user->email);
         $this->assertSame('30123456', $user->dni);
         $this->assertSame(Registro::ESTADO_COMPLETADO, Registro::query()->findOrFail($registroId)->estado);
+        $this->assertDatabaseHas('documentos', [
+            'user_id' => $user->id,
+            'codigo' => 'recibo-sueldo-11-2026',
+            'estado_firma' => Documento::ESTADO_PENDIENTE,
+            'archivo_path' => $archivoRecibo,
+        ]);
 
         $this->postJson('/api/v1/registro/verificar', ['leg_numero' => 1001])
             ->assertJson(['encontrado' => true, 'ya_registrado' => true, 'legajo' => null]);

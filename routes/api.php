@@ -42,6 +42,9 @@ Route::middleware('auth:sanctum')->group(function () {
 
 Route::prefix('v1/documentos')->middleware(['auth:sanctum', 'throttle:20,1'])->group(function () {
     Route::get('/', [DocumentosController::class, 'index']);
+    Route::get('/{documento}/archivo', [DocumentosController::class, 'archivo'])
+        ->whereNumber('documento')
+        ->name('api.v1.documentos.archivo');
     Route::post('/{documento}/firma', [DocumentosController::class, 'firmar'])->whereNumber('documento');
 });
 

@@ -6,6 +6,13 @@
         subtitulo="Gestión Integral de Personal · Selecciona el módulo con el que deseas trabajar"
         :empleadosSelector="$empleadosSelector">
         <x-slot:acciones>
+            @if(auth()->user()?->role === 'admin')
+                <a href="{{ route('rrhh.recibos') }}"
+                   class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#b3493b] hover:bg-[#993b30] text-white text-xs font-bold shadow-sm transition">
+                    <i data-lucide="file-up" class="w-3.5 h-3.5"></i>
+                    <span>Publicar recibos</span>
+                </a>
+            @endif
             <div class="hidden md:flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[#fbf8f2] border border-[#ede7df] text-xs font-semibold text-[#585f69]">
                 <i data-lucide="clock" class="w-3.5 h-3.5 text-[#b3493b]"></i>
                 <span id="rrhhLiveClock">{{ now()->format('d/m/Y H:i') }}</span>

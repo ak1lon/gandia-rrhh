@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Exceptions\DiditUnavailableException;
 use App\Exceptions\DiditVerificationException;
+use App\Models\DocumentoPublicacion;
 use App\Models\Legajo;
 use App\Models\Registro;
 use App\Models\User;
@@ -24,6 +25,7 @@ class RegistroService
         private readonly DiditMotivoMapper $motivoMapper,
         private readonly PasswordReuseGuard $passwordReuseGuard,
         private readonly ClaveFirmaPolicy $claveFirmaPolicy,
+        private readonly DocumentoService $documentoService,
     ) {}
 
     public function buscarLegajo(int $legNumero): ?Legajo
@@ -472,6 +474,11 @@ class RegistroService
                 ]);
             }
             $user->forceFill(['rubrica_path' => $rubricaPath])->save();
+
+            DocumentoPublicacion::query()
+                ->where('activo', true)
+                ->each(fn (DocumentoPublicacion $publicacion) => $this->documentoService
+                    ->asignarPublicacionAUsuario($publicacion, $user));
 
             $registro->forceFill([
                 'email' => $user->email,

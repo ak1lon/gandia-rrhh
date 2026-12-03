@@ -9,7 +9,9 @@ use App\Models\User;
 use App\Services\DocumentoService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class DocumentosController extends Controller
 {
@@ -65,6 +67,29 @@ class DocumentosController extends Controller
         return response()->json(['documento' => $this->serializar($documento)]);
     }
 
+    public function archivo(Request $request, Documento $documento): StreamedResponse
+    {
+        $usuario = $request->user();
+        abort_unless($usuario instanceof User && $documento->user_id === $usuario->id, 404);
+        abort_unless(
+            is_string($documento->archivo_path)
+                && $documento->archivo_path !== ''
+                && Storage::disk('local')->exists($documento->archivo_path),
+            404,
+        );
+
+        return Storage::disk('local')->response(
+            $documento->archivo_path,
+            "recibo-{$documento->id}.pdf",
+            [
+                'Content-Type' => 'application/pdf',
+                'Cache-Control' => 'private, no-store',
+                'X-Content-Type-Options' => 'nosniff',
+            ],
+            'inline',
+        );
+    }
+
     /**
      * @return array<string, mixed>
      */
@@ -76,6 +101,9 @@ class DocumentosController extends Controller
             'tipo' => $documento->tipo,
             'titulo' => $documento->titulo,
             'descripcion' => $documento->descripcion,
+            'archivo_url' => $documento->archivo_path !== null
+                ? route('api.v1.documentos.archivo', $documento)
+                : null,
             'periodo' => $documento->periodo,
             'estado_firma' => $documento->estado_firma,
             'requiere_firma' => $documento->requiere_firma,

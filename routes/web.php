@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\PushNotificationController;
+use App\Http\Controllers\ReciboSueldoController;
 use App\Http\Controllers\RrhhModuleController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -10,6 +11,7 @@ Route::get('/', function () {
     if (Auth::check()) {
         return redirect()->route('dashboard');
     }
+
     return view('login');
 })->name('login');
 
@@ -21,6 +23,7 @@ Route::post('/login', function (Request $request) {
 
     if (Auth::attempt($credentials)) {
         $request->session()->regenerate();
+
         return redirect()->intended(route('dashboard'));
     }
 
@@ -33,6 +36,7 @@ Route::post('/logout', function (Request $request) {
     Auth::logout();
     $request->session()->invalidate();
     $request->session()->regenerateToken();
+
     return redirect('/');
 })->name('logout');
 
@@ -72,6 +76,8 @@ Route::middleware('auth')->group(function () {
 
     Route::prefix('rrhh')->name('rrhh.')->group(function () {
         Route::get('/', [RrhhModuleController::class, 'escritorio'])->name('escritorio');
+        Route::get('/recibos', [ReciboSueldoController::class, 'index'])->name('recibos');
+        Route::post('/recibos', [ReciboSueldoController::class, 'store'])->name('recibos.store');
         Route::get('/gerencia', [RrhhModuleController::class, 'gerencia'])->name('gerencia');
         Route::get('/legajo-digital', [RrhhModuleController::class, 'legajoMenu'])->name('legajo.menu');
         Route::get('/legajo-digital/consulta', [RrhhModuleController::class, 'legajoConsulta'])->name('legajo.consulta');
