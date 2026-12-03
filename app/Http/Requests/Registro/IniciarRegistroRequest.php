@@ -12,8 +12,7 @@ class IniciarRegistroRequest extends VerificarLegajoRequest
         return [
             ...parent::rules(),
             'es_alta_nueva' => ['sometimes', 'boolean'],
-            'dni' => ['required', 'string', 'max:15'],
+            'dni' => ['sometimes', 'nullable', 'string', 'max:15'],
         ];
     }
 }
-

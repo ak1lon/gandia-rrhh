@@ -22,6 +22,8 @@ class RegistroService
     public function __construct(
         private readonly DiditService $diditService,
         private readonly DiditMotivoMapper $motivoMapper,
+        private readonly PasswordReuseGuard $passwordReuseGuard,
+        private readonly ClaveFirmaPolicy $claveFirmaPolicy,
     ) {}
 
     public function buscarLegajo(int $legNumero): ?Legajo
@@ -39,12 +41,12 @@ class RegistroService
         return ltrim(preg_replace('/\D/', '', (string) $dni) ?? '', '0');
     }
 
-    public function iniciar(int $legNumero, string $dni): Registro
+    public function iniciar(int $legNumero, ?string $dni = null): Registro
     {
         $legajo = $this->legajoHabilitado($legNumero);
 
         $dniLegajo = $this->normalizarDni($legajo->leg_numdoc);
-        if ($dniLegajo === '' || ! hash_equals($dniLegajo, $this->normalizarDni($dni))) {
+        if ($dniLegajo === '' || ($dni !== null && ! hash_equals($dniLegajo, $this->normalizarDni($dni)))) {
             throw ValidationException::withMessages(['dni' => 'El DNI ingresado no coincide con el legajo.']);
         }
 
@@ -65,11 +67,12 @@ class RegistroService
             'genero' => $datos['genero'] ?? null,
             'domicilio' => $datos['domicilio'] ?? null,
             'localidad' => $datos['localidad'] ?? null,
+            'codigo_postal' => $datos['codigo_postal'],
             'provincia' => $datos['provincia'] ?? null,
             'telefono' => $datos['telefono'],
             'fecha_nacimiento' => $datos['fecha_nacimiento'] ?? null,
             'email' => mb_strtolower($datos['email']),
-            'paso_actual' => 3,
+            'paso_actual' => 5,
         ])->save();
 
         return $registro;
@@ -437,20 +440,16 @@ class RegistroService
             $registro = Registro::query()->lockForUpdate()->findOrFail($registro->getKey());
             $this->asegurarEnCurso($registro);
 
-            if ($registro->didit_status !== 'Approved') {
-                throw ValidationException::withMessages([
-                    'dni' => 'La validación de identidad con DNI debe estar aprobada antes de confirmar el registro.',
-                ]);
-            }
-
-            if (! $registro->biometria_validada || empty($registro->foto_biometrica_path)) {
-                throw ValidationException::withMessages([
-                    'biometria' => 'Debés completar la captura biométrica antes de activar la cuenta.',
-                ]);
-            }
-
             $legajo = $this->legajoHabilitado($registro->leg_numero);
+            $this->claveFirmaPolicy->assertDoesNotContainPersonalData(
+                $claveFirma,
+                $legajo->leg_fecnac,
+                $registro->dni,
+                (string) $registro->leg_numero,
+            );
+            $this->passwordReuseGuard->assertNotReused($password);
 
+            $seccion = CatalogoBejerman::seccion($legajo->sec_codigo);
             $user = User::query()->create([
                 'name' => $legajo->nombre_completo,
                 'email' => mb_strtolower($email),
@@ -460,13 +459,18 @@ class RegistroService
                 'legajo' => (string) $legajo->leg_numero,
                 'leg_numero' => $legajo->leg_numero,
                 'cargo_sap' => CatalogoBejerman::cargo($legajo->car_codigo),
-                'seccion' => CatalogoBejerman::seccion($legajo->sec_codigo),
+                'seccion' => $seccion,
+                'empresa' => User::empresaDesdeSeccion($seccion),
                 'dni' => $registro->dni,
                 'celular' => $registro->telefono,
             ]);
 
             $rubricaPath = "firmas/{$user->id}.png";
-            Storage::disk('local')->put($rubricaPath, $rubricaBytes);
+            if (! Storage::disk('local')->put($rubricaPath, $rubricaBytes)) {
+                throw ValidationException::withMessages([
+                    'rubrica' => 'No se pudo almacenar la rúbrica.',
+                ]);
+            }
             $user->forceFill(['rubrica_path' => $rubricaPath])->save();
 
             $registro->forceFill([

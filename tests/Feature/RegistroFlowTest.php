@@ -59,6 +59,15 @@ class RegistroFlowTest extends TestCase
         $this->assertDatabaseCount('registros', 0);
     }
 
+    public function test_iniciar_no_requiere_ingresar_dni(): void
+    {
+        $this->postJson('/api/v1/registro/iniciar', [
+            'legajo_o_dni' => '1001',
+            'leg_numero' => 1001,
+            'es_alta_nueva' => false,
+        ])->assertOk()->assertJson(['paso_actual' => 2]);
+    }
+
     public function test_flujo_completo_crea_usuario_y_permite_login(): void
     {
         $registroId = $this->postJson('/api/v1/registro/iniciar', [
@@ -72,22 +81,24 @@ class RegistroFlowTest extends TestCase
             'genero' => 'M',
             'domicilio' => 'Belgrano 245',
             'localidad' => 'Villa Dolores',
+            'codigo_postal' => '5870',
             'provincia' => 'Córdoba',
             'telefono' => '+54 9 3544 55-1234',
             'fecha_nacimiento' => '1983-05-14',
             'email' => 'JuanPerez@gmail.com',
-        ])->assertOk()->assertJson(['paso_actual' => 3]);
-
-        // Simular que completó la validación de DNI antes de confirmar
-        Registro::query()->whereKey($registroId)->update([
-            'didit_status' => 'Approved',
-            'paso_actual' => 4,
+        ])->assertOk()->assertJson(['paso_actual' => 5]);
+        $this->assertDatabaseHas('registros', [
+            'id' => $registroId,
+            'codigo_postal' => '5870',
+            'paso_actual' => 5,
         ]);
 
         $this->postJson("/api/v1/registro/{$registroId}/confirmar", [
             'acepta_declaracion' => true,
             'email' => 'juanperez@gmail.com',
             'password' => 'MiPasswordSegura123',
+            'clave_firma' => '123456',
+            'rubrica' => 'iVBORw0KGgo=',
         ])->assertCreated()->assertJson(['estado' => 'completado']);
 
         $user = User::query()->where('leg_numero', 1001)->firstOrFail();
@@ -127,11 +138,36 @@ class RegistroFlowTest extends TestCase
 
         $this->putJson("/api/v1/registro/{$registro->id}/datos-personales", [
             'telefono' => '123',
+            'localidad' => 'Córdoba',
+            'codigo_postal' => '5000',
             'email' => 'usado@gmail.com',
         ])->assertUnprocessable()->assertJsonValidationErrors('email');
 
         $this->assertNull($registro->fresh()?->email);
         $this->assertNotNull(Legajo::query()->find(1002));
+    }
+
+    public function test_localidades_devuelve_codigos_postales_del_catalogo(): void
+    {
+        $this->getJson('/api/v1/registro/localidades')
+            ->assertOk()
+            ->assertJsonFragment([
+                'localidad' => 'Villa Dolores',
+                'codigo_postal' => '5870',
+            ]);
+    }
+
+    public function test_datos_personales_rechaza_un_telefono_ya_registrado(): void
+    {
+        User::factory()->create(['celular' => '+54 9 351 555-1234']);
+        $registro = Registro::query()->create(['leg_numero' => 1002, 'dni' => '32456789']);
+
+        $this->putJson("/api/v1/registro/{$registro->id}/datos-personales", [
+            'telefono' => '5493515551234',
+            'localidad' => 'Córdoba',
+            'codigo_postal' => '5000',
+            'email' => 'nuevo@example.com',
+        ])->assertUnprocessable()->assertJsonValidationErrors('telefono');
     }
 
     public function test_verificar_dni_con_didit_aprueba_y_rechaza_dni_distinto(): void
@@ -593,4 +629,3 @@ class RegistroFlowTest extends TestCase
         $this->assertSame(4, $registro->fresh()?->paso_actual);
     }
 }
-

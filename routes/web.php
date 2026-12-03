@@ -43,9 +43,26 @@ Route::get('/dashboard', function () {
 Route::middleware('auth')->group(function () {
     Route::get('/cola-revision', [PushNotificationController::class, 'index'])->name('cola-revision.index');
     Route::post('/cola-revision', [PushNotificationController::class, 'store'])->name('cola-revision.store');
+    Route::get('/cola-revision/{notification}/detalle', [PushNotificationController::class, 'details'])
+        ->whereNumber('notification')
+        ->name('cola-revision.details');
+    Route::get('/cola-revision/motivos/{motivo}/ultima', [PushNotificationController::class, 'latestByMotivo'])
+        ->whereNumber('motivo')
+        ->name('cola-revision.motivo-latest');
+    Route::post('/cola-revision/plantillas', [PushNotificationController::class, 'storeTemplate'])
+        ->name('cola-revision.templates.store');
+    Route::get('/cola-revision/plantillas/{template}', [PushNotificationController::class, 'showTemplate'])
+        ->whereNumber('template')
+        ->name('cola-revision.templates.show');
     Route::patch('/cola-revision/{notification}/cancelar', [PushNotificationController::class, 'cancel'])
         ->whereNumber('notification')
         ->name('cola-revision.cancel');
+    Route::patch('/cola-revision/{notification}/anular', [PushNotificationController::class, 'annul'])
+        ->whereNumber('notification')
+        ->name('cola-revision.annul');
+    Route::delete('/cola-revision/{notification}', [PushNotificationController::class, 'destroy'])
+        ->whereNumber('notification')
+        ->name('cola-revision.destroy');
     Route::post('/cola-revision/{notification}/enviar-ahora', [PushNotificationController::class, 'sendNow'])
         ->whereNumber('notification')
         ->name('cola-revision.send-now');

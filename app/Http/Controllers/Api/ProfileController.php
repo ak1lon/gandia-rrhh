@@ -3,7 +3,11 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Auth\CambiarPasswordRequest;
+use App\Models\Legajo;
 use App\Models\Registro;
+use App\Services\ClaveFirmaPolicy;
+use App\Services\PasswordReuseGuard;
 use App\Support\UserPayload;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -78,6 +82,24 @@ class ProfileController extends Controller
         ]);
     }
 
+    public function updatePassword(
+        CambiarPasswordRequest $request,
+        PasswordReuseGuard $passwordReuseGuard,
+    ): JsonResponse {
+        $user = $request->user();
+        if (! $user) {
+            return response()->json(['message' => 'Usuario no autenticado.'], 401);
+        }
+
+        $passwordReuseGuard->changePassword(
+            $user,
+            (string) $request->validated('current_password'),
+            (string) $request->validated('password'),
+        );
+
+        return response()->json(['message' => 'Contraseña actualizada correctamente.']);
+    }
+
     public function updateFotoPerfil(Request $request): JsonResponse
     {
         $user = $request->user();
@@ -143,7 +165,32 @@ class ProfileController extends Controller
         ]);
     }
 
-    public function updateRubrica(Request $request): JsonResponse
+    public function showRubrica(Request $request): StreamedResponse|JsonResponse
+    {
+        $user = $request->user();
+        if (! $user) {
+            return response()->json(['message' => 'Usuario no autenticado.'], 401);
+        }
+
+        $claveFirmaHash = $user->getRawOriginal('clave_firma');
+        if (! is_string($claveFirmaHash) || $claveFirmaHash === '') {
+            return response()->json([
+                'message' => 'Configurá una clave de firma activa antes de firmar.',
+            ], 422);
+        }
+
+        $path = $user->rubrica_path;
+        if (empty($path) || ! Storage::disk('local')->exists($path)) {
+            return response()->json(['message' => 'No hay una rúbrica registrada.'], 404);
+        }
+
+        return Storage::disk('local')->response($path, null, [
+            'Content-Type' => 'image/png',
+            'Cache-Control' => 'private, no-store',
+        ]);
+    }
+
+    public function updateRubrica(Request $request, ClaveFirmaPolicy $claveFirmaPolicy): JsonResponse
     {
         $user = $request->user();
         if (! $user) {
@@ -155,6 +202,16 @@ class ProfileController extends Controller
             'clave_firma' => ['nullable', 'string', 'regex:/^\d{6}$/'],
         ]);
 
+        if (! empty($validated['clave_firma'])) {
+            $legajo = $user->leg_numero ? Legajo::query()->find($user->leg_numero) : null;
+            $claveFirmaPolicy->assertDoesNotContainPersonalData(
+                $validated['clave_firma'],
+                $legajo?->leg_fecnac,
+                $user->dni ?? $legajo?->leg_numdoc,
+                (string) ($user->leg_numero ?? $user->legajo ?? ''),
+            );
+        }
+
         $clean = preg_replace('/^data:image\/png;base64,/i', '', trim((string) $validated['rubrica'])) ?? '';
         $bytes = base64_decode($clean, true);
 
@@ -165,7 +222,9 @@ class ProfileController extends Controller
         }
 
         $rubricaPath = "firmas/{$user->id}.png";
-        Storage::disk('local')->put($rubricaPath, $bytes);
+        if (! Storage::disk('local')->put($rubricaPath, $bytes)) {
+            return response()->json(['message' => 'No se pudo almacenar la rúbrica.'], 500);
+        }
 
         $updates = ['rubrica_path' => $rubricaPath];
         if (! empty($validated['clave_firma'])) {

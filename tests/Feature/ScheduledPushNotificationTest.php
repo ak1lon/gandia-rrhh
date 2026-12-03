@@ -6,6 +6,8 @@ use App\Models\PushNotification;
 use App\Models\User;
 use App\Services\FirebaseNotificationService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Mockery;
 use Tests\TestCase;
 
@@ -315,6 +317,13 @@ class ScheduledPushNotificationTest extends TestCase
         $notifParaCancelar->refresh();
         $this->assertSame(PushNotification::STATUS_CANCELADA, $notifParaCancelar->status);
         $this->assertNotNull($notifParaCancelar->cancelled_at);
+        $this->assertDatabaseHas('push_notification_audits', [
+            'push_notification_id' => $notifParaCancelar->id,
+            'actor_user_id' => $admin->id,
+            'action' => 'cancelled',
+            'from_status' => PushNotification::STATUS_PROGRAMADA,
+            'to_status' => PushNotification::STATUS_CANCELADA,
+        ]);
     }
 
     public function test_api_movil_oculta_programadas_y_canceladas_y_ordena_por_sent_at(): void
@@ -430,5 +439,161 @@ class ScheduledPushNotificationTest extends TestCase
         $this->assertSame(PushNotification::STATUS_ENVIADO_ERRORES, $notification->status);
         $this->assertNull($empleadoInvalido->fresh()?->fcm_token);
         $this->assertSame('fcm-token-empleado-2', $empleadoTemporal->fresh()?->fcm_token);
+    }
+
+    public function test_acepta_y_persiste_multiples_imagenes_adjuntas(): void
+    {
+        [$admin, $empleado] = $this->crearAdminYEmpleado();
+        Storage::fake('public');
+
+        $pngContent = base64_decode(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l9sAAAAASUVORK5CYII=',
+            true
+        );
+        $this->assertIsString($pngContent);
+        $firstImage = UploadedFile::fake()->createWithContent('primera.png', $pngContent);
+        $secondImage = UploadedFile::fake()->createWithContent('segunda.png', $pngContent);
+
+        $mock = Mockery::mock(FirebaseNotificationService::class);
+        $mock->shouldReceive('sendToDevice')->once()->andReturn(['success' => true]);
+        $this->app->instance(FirebaseNotificationService::class, $mock);
+
+        $this->actingAs($admin)
+            ->post('/cola-revision', [
+                'reason' => 'AVISO',
+                'body' => 'Con imágenes adjuntas',
+                'sender' => 'RRHH Gandia',
+                'priority' => 'normal',
+                'send_mode' => 'now',
+                'recipients' => [$empleado->id],
+                'attachments' => [$firstImage, $secondImage],
+            ])
+            ->assertRedirect(route('cola-revision.index'));
+
+        $notification = PushNotification::query()->firstOrFail();
+        $this->assertCount(2, $notification->attachments);
+        $this->assertSame($notification->attachments[0]['path'], $notification->image_path);
+        foreach ($notification->attachments as $attachment) {
+            $this->assertSame('image/png', $attachment['mime_type']);
+            Storage::disk('public')->assertExists($attachment['path']);
+        }
+    }
+
+    public function test_rechaza_archivo_cuyo_mime_no_coincide_con_el_tipo_permitido(): void
+    {
+        [$admin, $empleado] = $this->crearAdminYEmpleado();
+
+        $this->actingAs($admin)
+            ->post('/cola-revision', [
+                'reason' => 'AVISO',
+                'body' => 'Adjunto inválido',
+                'sender' => 'RRHH Gandia',
+                'priority' => 'normal',
+                'send_mode' => 'now',
+                'recipients' => [$empleado->id],
+                'attachments' => [
+                    UploadedFile::fake()->createWithContent('no-es-imagen.png', 'contenido no permitido'),
+                ],
+            ])
+            ->assertRedirect()
+            ->assertSessionHasErrors('attachments.0');
+
+        $this->assertDatabaseCount('push_notifications', 0);
+    }
+
+    public function test_guarda_un_receptor_externo_ingresado_por_dni(): void
+    {
+        [$admin] = $this->crearAdminYEmpleado();
+
+        $mock = Mockery::mock(FirebaseNotificationService::class);
+        $mock->shouldNotReceive('sendToDevice');
+        $this->app->instance(FirebaseNotificationService::class, $mock);
+
+        $this->actingAs($admin)
+            ->post('/cola-revision', [
+                'reason' => 'AVISO',
+                'body' => 'Para un receptor externo',
+                'sender' => 'RRHH Gandia',
+                'priority' => 'normal',
+                'send_mode' => 'now',
+                'recipients' => [],
+                'manual_dnis' => ['12345678'],
+            ])
+            ->assertRedirect(route('cola-revision.index'));
+
+        $this->assertDatabaseHas('receptores_externos', [
+            'dni' => '12345678',
+            'nombre' => 'DNI 12345678',
+            'grupo_id' => null,
+        ]);
+
+        $notification = PushNotification::query()->firstOrFail();
+        $externalRecipientId = \App\Models\ReceptorExterno::query()
+            ->where('dni', '12345678')
+            ->value('id');
+        $this->assertSame([], $notification->recipients);
+        $this->assertSame([(int) $externalRecipientId], $notification->external_recipients);
+        $this->assertSame(PushNotification::STATUS_NO_ENVIADA, $notification->status);
+    }
+
+    public function test_detalle_muestra_destinatarios_y_acciones_de_estado_quedan_auditadas(): void
+    {
+        [$admin, $empleado] = $this->crearAdminYEmpleado();
+        $enviada = PushNotification::query()->create([
+            'title' => 'AVISO',
+            'body' => 'Detalle completo',
+            'sender' => 'RRHH Gandia',
+            'reason' => 'AVISO',
+            'priority' => 'normal',
+            'notification_date' => now()->toDateString(),
+            'sent_at' => now(),
+            'recipients' => [$empleado->id],
+            'external_recipients' => [],
+            'status' => PushNotification::STATUS_ENVIADO,
+        ]);
+
+        $this->actingAs($admin)
+            ->getJson(route('cola-revision.details', $enviada))
+            ->assertOk()
+            ->assertJsonPath('notification.body', 'Detalle completo')
+            ->assertJsonPath('recipients.0.name', $empleado->name)
+            ->assertJsonPath('recipients.0.type', 'interno');
+
+        $this->patch(route('cola-revision.annul', $enviada))
+            ->assertRedirect(route('cola-revision.index'))
+            ->assertSessionHas('success');
+
+        $this->assertSame(PushNotification::STATUS_ANULADA, $enviada->fresh()->status);
+        $this->assertDatabaseHas('push_notification_audits', [
+            'push_notification_id' => $enviada->id,
+            'actor_user_id' => $admin->id,
+            'action' => 'annulled',
+            'from_status' => PushNotification::STATUS_ENVIADO,
+            'to_status' => PushNotification::STATUS_ANULADA,
+        ]);
+
+        $noEnviada = PushNotification::query()->create([
+            'title' => 'SIN ENTREGA',
+            'body' => 'No se entregó',
+            'sender' => 'RRHH Gandia',
+            'reason' => 'SIN ENTREGA',
+            'priority' => 'normal',
+            'notification_date' => now()->toDateString(),
+            'recipients' => [],
+            'status' => PushNotification::STATUS_NO_ENVIADA,
+        ]);
+
+        $this->delete(route('cola-revision.destroy', $noEnviada))
+            ->assertRedirect(route('cola-revision.index'))
+            ->assertSessionHas('success');
+
+        $this->assertSoftDeleted('push_notifications', ['id' => $noEnviada->id]);
+        $this->assertDatabaseHas('push_notification_audits', [
+            'push_notification_id' => $noEnviada->id,
+            'actor_user_id' => $admin->id,
+            'action' => 'deleted',
+            'from_status' => PushNotification::STATUS_NO_ENVIADA,
+            'to_status' => PushNotification::STATUS_NO_ENVIADA,
+        ]);
     }
 }

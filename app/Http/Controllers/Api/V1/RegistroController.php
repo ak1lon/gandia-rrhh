@@ -13,6 +13,7 @@ use App\Models\Legajo;
 use App\Models\Registro;
 use App\Services\RegistroService;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\DB;
 
 class RegistroController extends Controller
 {
@@ -39,12 +40,31 @@ class RegistroController extends Controller
 
     public function iniciar(IniciarRegistroRequest $request): JsonResponse
     {
-        $registro = $this->registroService->iniciar($request->legNumero(), (string) $request->validated('dni'));
+        $dni = $request->validated('dni');
+        $registro = $this->registroService->iniciar(
+            $request->legNumero(),
+            is_string($dni) ? $dni : null,
+        );
 
         return response()->json([
             'registro_id' => $registro->id,
             'paso_actual' => $registro->paso_actual,
         ]);
+    }
+
+    public function localidades(): JsonResponse
+    {
+        $localidades = DB::table('legajos')
+            ->whereNotNull('leg_locali')
+            ->where('leg_locali', '<>', '')
+            ->whereNotNull('leg_codpos')
+            ->where('leg_codpos', '<>', '')
+            ->select(['leg_locali as localidad', 'leg_codpos as codigo_postal'])
+            ->distinct()
+            ->orderBy('leg_locali')
+            ->get();
+
+        return response()->json(['localidades' => $localidades]);
     }
 
     public function datosPersonales(DatosPersonalesRequest $request, Registro $registro): JsonResponse
@@ -144,4 +164,3 @@ class RegistroController extends Controller
         ];
     }
 }
-

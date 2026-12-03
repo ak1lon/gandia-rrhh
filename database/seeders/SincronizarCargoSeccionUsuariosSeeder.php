@@ -20,9 +20,11 @@ class SincronizarCargoSeccionUsuariosSeeder extends Seeder
                     return;
                 }
 
+                $seccion = CatalogoBejerman::seccion($legajo->sec_codigo);
                 $user->update([
                     'cargo_sap' => CatalogoBejerman::cargo($legajo->car_codigo),
-                    'seccion' => CatalogoBejerman::seccion($legajo->sec_codigo),
+                    'seccion' => $seccion,
+                    'empresa' => User::empresaDesdeSeccion($seccion),
                 ]);
             });
     }

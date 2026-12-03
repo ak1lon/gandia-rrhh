@@ -27,6 +27,7 @@ class Registro extends Model
         'genero',
         'domicilio',
         'localidad',
+        'codigo_postal',
         'provincia',
         'telefono',
         'fecha_nacimiento',
@@ -68,4 +69,3 @@ class Registro extends Model
         return in_array($this->estado, [self::ESTADO_EN_CURSO, self::ESTADO_REVISION_PENDIENTE], true);
     }
 }
-

@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\PushNotification;
+use App\Models\PushNotificationRecipientTracking;
 use App\Models\User;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
@@ -64,6 +65,19 @@ class PushNotificationDispatcher
             );
 
             $responses[$user->id] = $response;
+            if (($response['success'] ?? false) === true) {
+                $tracking = PushNotificationRecipientTracking::query()->firstOrCreate(
+                    [
+                        'push_notification_id' => $notification->id,
+                        'user_id' => $user->id,
+                    ],
+                    ['sent_at' => now()],
+                );
+
+                if ($tracking->sent_at === null) {
+                    $tracking->update(['sent_at' => now()]);
+                }
+            }
 
             if (! ($response['success'] ?? false)) {
                 $hasErrors = true;
@@ -84,8 +98,12 @@ class PushNotificationDispatcher
             }
         }
 
-        $status = $users->isEmpty()
-            ? PushNotification::STATUS_SIN_DISPOSITIVOS
+        $successfulResponses = count(array_filter(
+            $responses,
+            static fn (array $response): bool => (bool) ($response['success'] ?? false),
+        ));
+        $status = $successfulResponses === 0
+            ? PushNotification::STATUS_NO_ENVIADA
             : ($hasErrors ? PushNotification::STATUS_ENVIADO_ERRORES : PushNotification::STATUS_ENVIADO);
 
         $notification->update([

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
+use App\Models\Motivo;
 use App\Services\RrhhMockDataService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\Request;
@@ -135,7 +136,11 @@ class RrhhModuleController extends Controller
         return view('rrhh.observaciones', [
             'modo' => $modo,
             'observaciones' => $observaciones,
-            'motivos' => $this->mockData->motivosObservacion(),
+            'motivos' => Motivo::query()
+                ->where('activo', true)
+                ->orderBy('descripcion')
+                ->pluck('descripcion')
+                ->all(),
             'empleados' => $this->mockData->empleados(),
             'legajoPreseleccionado' => $legajoFiltro,
             'rutaSalida' => $rutaSalida,

@@ -51,6 +51,11 @@
                 <i data-lucide="bell" class="w-4 h-4"></i>
                 <span>Notificaciones</span>
             </a>
+            <a href="{{ route('cola-revision.index') }}#notificationTemplates"
+                class="ml-9 flex items-center gap-2.5 px-4 py-2 rounded-xl text-xs {{ request()->routeIs('cola-revision.*') ? 'text-white' : 'hover:text-white hover:bg-[#222b34]' }} transition">
+                <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                <span>Notificaciones Preestablecidas</span>
+            </a>
 
             <div class="pt-3 pb-1 px-4 text-[10px] font-bold uppercase tracking-widest text-[#5d6671]">
                 Consola Acceso
