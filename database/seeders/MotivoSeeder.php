@@ -38,6 +38,22 @@ class MotivoSeeder extends Seeder
                 'codigo' => 'felicitacion_reconocimiento',
                 'descripcion' => 'FELICITACIÓN / RECONOCIMIENTO',
             ],
+            [
+                'codigo' => 'ausentismo_inasistencia',
+                'descripcion' => 'AUSENTISMO / INASISTENCIA',
+            ],
+            [
+                'codigo' => 'solicitud_licencia',
+                'descripcion' => 'SOLICITUD DE LICENCIA',
+            ],
+            [
+                'codigo' => 'capacitacion_formacion',
+                'descripcion' => 'CAPACITACIÓN / FORMACIÓN',
+            ],
+            [
+                'codigo' => 'incidente_seguridad',
+                'descripcion' => 'INCIDENTE DE SEGURIDAD E HIGIENE',
+            ],
         ];
 
         foreach ($motivos as $motivo) {

@@ -39,6 +39,37 @@ class LegajoPruebaSeeder extends Seeder
             3012 => ['CAJ', 'VEN'],
         ];
 
+        $codigosCargoSeccion = [
+            ['CAJ', 'VEN'],
+            ['REP', 'DEP'],
+            ['CAR', 'CAR'],
+            ['ADM', 'ADM'],
+            ['MAN', 'MAN'],
+            ['SUP', 'VEN'],
+        ];
+
+        foreach (range(4001, 4029) as $numero) {
+            $indice = $numero - 4001;
+            $legajos[] = [
+                $numero,
+                'Prueba',
+                "Usuario {$numero}",
+                sprintf('40%06d', $numero),
+                null,
+                '1990-01-15',
+                $indice % 2 + 1,
+                'Domicilio de prueba',
+                (string) (100 + $indice),
+                '5870',
+                'Villa Dolores',
+                'X',
+                sprintf('+54 9 3544 60-%04d', $numero),
+                '2024-01-15',
+                null,
+            ];
+            $cargoSeccion[$numero] = $codigosCargoSeccion[$indice % count($codigosCargoSeccion)];
+        }
+
         foreach ($legajos as [$numero, $apellido, $nombre, $dni, $cuil, $fecnac, $sexo, $domic, $puerta, $codpos, $locali, $prov, $celular, $fecing, $fecegr]) {
             Legajo::updateOrCreate(
                 ['leg_numero' => $numero],
