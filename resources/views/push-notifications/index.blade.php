@@ -685,7 +685,8 @@
 
             <!-- PANEL INFERIOR: DETALLE Y VISOR DE ADJUNTOS -->
             <dialog id="notificationDetailDialog" aria-labelledby="detailDialogTitle"
-                class="w-11/12 max-w-4xl max-h-[90vh] overflow-y-auto rounded-2xl border border-[#ede7df] bg-white p-4 shadow-2xl backdrop:bg-black/50">
+                class="w-11/12 max-w-4xl max-h-[90vh] overflow-y-auto rounded-2xl border border-[#ede7df] bg-white p-4 shadow-2xl backdrop:bg-black/50"
+                style="margin: auto;">
                 <div class="flex items-center justify-between pb-2 mb-3 border-b border-[#ede7df]">
                     <h3 class="text-xs font-extrabold text-[#585f69] uppercase tracking-wider flex items-center gap-1.5">
                         <i data-lucide="eye" class="w-3.5 h-3.5 text-[#b3493b]"></i>
