@@ -917,11 +917,14 @@
     </div>
 </dialog>
 
-<script id="externalGroupsData" type="application/json">@json($externalGroups->map(fn ($group) => [
-    'id' => $group->id,
-    'nombre' => $group->nombre,
-    'receptores' => $group->receptores->map(fn ($receptor) => ['id' => $receptor->id, 'dni' => $receptor->dni, 'nombre' => $receptor->nombre])->values(),
-])->values(), JSON_HEX_TAG | JSON_HEX_AMP)</script>
+@php
+    $externalGroupsPayload = $externalGroups->map(fn ($group) => [
+        'id' => $group->id,
+        'nombre' => $group->nombre,
+        'receptores' => $group->receptores->map(fn ($receptor) => ['id' => $receptor->id, 'dni' => $receptor->dni, 'nombre' => $receptor->nombre])->values(),
+    ])->values();
+@endphp
+<script id="externalGroupsData" type="application/json">{!! json_encode($externalGroupsPayload, JSON_HEX_TAG | JSON_HEX_AMP) !!}</script>
 
 <script>
 document.addEventListener('DOMContentLoaded', function() {
