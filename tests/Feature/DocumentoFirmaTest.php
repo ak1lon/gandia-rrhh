@@ -6,6 +6,7 @@ use App\Models\Documento;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
+use setasign\Fpdi\Tcpdf\Fpdi;
 use Tests\TestCase;
 
 class DocumentoFirmaTest extends TestCase
@@ -110,9 +111,10 @@ class DocumentoFirmaTest extends TestCase
     {
         Storage::fake('local');
         $usuario = User::factory()->create(['clave_firma' => '123456']);
-        $rubrica = "\x89PNG\r\n\x1a\n";
+        $rubrica = $this->crearRubricaPng();
         $rubricaPath = "firmas/{$usuario->id}.png";
         Storage::disk('local')->put($rubricaPath, $rubrica);
+        $usuario->forceFill(['rubrica_path' => $rubricaPath])->save();
         $documento = $this->crearDocumento($usuario, Documento::ESTADO_PENDIENTE);
 
         $payload = [
@@ -158,11 +160,100 @@ class DocumentoFirmaTest extends TestCase
         );
     }
 
+    public function test_al_firmar_un_pdf_genera_una_copia_sellada_y_conserva_el_original(): void
+    {
+        Storage::fake('local');
+        $usuario = User::factory()->create([
+            'clave_firma' => '123456',
+            'name' => 'Empleado de Prueba',
+            'legajo' => '4001',
+        ]);
+        $rubrica = $this->crearRubricaPng();
+        $rubricaPath = "firmas/{$usuario->id}.png";
+        Storage::disk('local')->put($rubricaPath, $rubrica);
+        $usuario->forceFill(['rubrica_path' => $rubricaPath])->save();
+
+        $pdfOriginal = new \TCPDF;
+        $pdfOriginal->AddPage();
+        $pdfOriginal->SetFont('helvetica', '', 12);
+        $pdfOriginal->Cell(0, 10, 'Primera página');
+        $pdfOriginal->AddPage();
+        $pdfOriginal->Cell(0, 10, 'Última página');
+        $archivoOriginal = $pdfOriginal->Output('original.pdf', 'S');
+        $archivoPath = "publicaciones/recibo-{$usuario->id}.pdf";
+        Storage::disk('local')->put($archivoPath, $archivoOriginal);
+
+        $documento = $this->crearDocumento($usuario, Documento::ESTADO_PENDIENTE);
+        $documento->forceFill(['archivo_path' => $archivoPath])->save();
+
+        $this->actingAs($usuario, 'sanctum')
+            ->postJson("/api/v1/documentos/{$documento->id}/firma", [
+                'clave_firma' => '123456',
+                'conforme' => true,
+            ])
+            ->assertOk()
+            ->assertJsonPath('documento.estado_firma', Documento::ESTADO_FIRMADO);
+
+        $documentoFirmado = $documento->fresh();
+        $this->assertNotNull($documentoFirmado->archivo_firmado_path);
+        $this->assertTrue(Storage::disk('local')->exists($documentoFirmado->archivo_firmado_path));
+        $this->assertSame($archivoOriginal, Storage::disk('local')->get($archivoPath));
+
+        $pdfFirmado = Storage::disk('local')->get($documentoFirmado->archivo_firmado_path);
+        $this->assertNotSame($archivoOriginal, $pdfFirmado);
+        $this->assertStringContainsString('/Subtype /Image', $pdfFirmado);
+        $lectorPdf = new Fpdi;
+        $this->assertSame(
+            2,
+            $lectorPdf->setSourceFile(Storage::disk('local')->path($documentoFirmado->archivo_firmado_path)),
+        );
+
+        $respuestaArchivo = $this->actingAs($usuario, 'sanctum')
+            ->get("/api/v1/documentos/{$documento->id}/archivo")
+            ->assertOk();
+
+        $this->assertSame($pdfFirmado, $respuestaArchivo->streamedContent());
+
+        $otroUsuario = User::factory()->create();
+        $this->actingAs($otroUsuario, 'sanctum')
+            ->get("/api/v1/documentos/{$documento->id}/archivo")
+            ->assertNotFound();
+    }
+
+    public function test_no_marca_como_firmado_si_el_pdf_original_no_es_procesable(): void
+    {
+        Storage::fake('local');
+        $usuario = User::factory()->create(['clave_firma' => '123456']);
+        $rubrica = $this->crearRubricaPng();
+        $rubricaPath = "firmas/{$usuario->id}.png";
+        Storage::disk('local')->put($rubricaPath, $rubrica);
+        $usuario->forceFill(['rubrica_path' => $rubricaPath])->save();
+
+        $archivoPath = "publicaciones/recibo-{$usuario->id}.pdf";
+        Storage::disk('local')->put($archivoPath, 'No es un PDF');
+        $documento = $this->crearDocumento($usuario, Documento::ESTADO_PENDIENTE);
+        $documento->forceFill(['archivo_path' => $archivoPath])->save();
+
+        $this->actingAs($usuario, 'sanctum')
+            ->postJson("/api/v1/documentos/{$documento->id}/firma", [
+                'clave_firma' => '123456',
+                'conforme' => true,
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('archivo');
+
+        $this->assertDatabaseHas('documentos', [
+            'id' => $documento->id,
+            'estado_firma' => Documento::ESTADO_PENDIENTE,
+            'archivo_firmado_path' => null,
+        ]);
+    }
+
     public function test_rubrica_registrada_se_entrega_solo_a_usuario_autenticado(): void
     {
         Storage::fake('local');
         $usuario = User::factory()->create(['clave_firma' => '123456']);
-        $rubrica = "\x89PNG\r\n\x1a\n";
+        $rubrica = $this->crearRubricaPng();
         $rubricaPath = "firmas/{$usuario->id}.png";
         Storage::disk('local')->put($rubricaPath, $rubrica);
         $usuario->forceFill(['rubrica_path' => $rubricaPath])->save();
@@ -187,5 +278,18 @@ class DocumentoFirmaTest extends TestCase
             'estado_firma' => $estado,
             'requiere_firma' => true,
         ]);
+    }
+
+    private function crearRubricaPng(): string
+    {
+        $rubrica = base64_decode(
+            'iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAYAAAB/qH1jAAAACXBIWXMAAA7EAAAOxAGVKw4bAAAAEklEQVQImWP8//8/AzJgYkADAGAGAwH1uCooAAAAAElFTkSuQmCC',
+            true,
+        );
+        if ($rubrica === false) {
+            self::fail('No se pudo decodificar la rúbrica PNG de prueba.');
+        }
+
+        return $rubrica;
     }
 }

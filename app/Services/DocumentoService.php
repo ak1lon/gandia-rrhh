@@ -12,6 +12,8 @@ use Illuminate\Validation\ValidationException;
 
 class DocumentoService
 {
+    public function __construct(private DocumentoPdfSigner $pdfSigner) {}
+
     public function asignarPublicacionAUsuario(DocumentoPublicacion $publicacion, User $usuario): bool
     {
         if ($usuario->role !== 'empleado' || ! $publicacion->activo) {
@@ -80,29 +82,65 @@ class DocumentoService
                 ]);
             }
 
-            $firmaBytes = Storage::disk('local')->get($rubricaPath);
-            if (! str_starts_with($firmaBytes, "\x89PNG\r\n\x1a\n")) {
+            $disk = Storage::disk('local');
+            $firmaBytes = $disk->get($rubricaPath);
+            $informacionImagen = getimagesizefromstring($firmaBytes);
+            if (
+                ! str_starts_with($firmaBytes, "\x89PNG\r\n\x1a\n")
+                || $informacionImagen === false
+                || ($informacionImagen['mime'] ?? null) !== 'image/png'
+            ) {
                 throw ValidationException::withMessages([
                     'firma' => 'La rúbrica registrada no es una imagen PNG válida.',
                 ]);
             }
 
             $firmaPath = "documentos/{$usuario->id}/firmas/{$documento->id}.png";
-            if (! Storage::disk('local')->put($firmaPath, $firmaBytes)) {
+            if (
+                is_string($documento->archivo_path)
+                && $documento->archivo_path !== ''
+                && ! $disk->exists($documento->archivo_path)
+            ) {
+                throw ValidationException::withMessages([
+                    'archivo' => 'No se encuentra el PDF original para generar la copia firmada.',
+                ]);
+            }
+
+            $firmadoAt = now();
+            if (! $disk->put($firmaPath, $firmaBytes)) {
                 throw ValidationException::withMessages([
                     'firma' => 'No se pudo guardar la firma. Intentá nuevamente.',
                 ]);
             }
 
+            $archivoFirmadoPath = null;
+            if (is_string($documento->archivo_path) && $documento->archivo_path !== '') {
+                $archivoFirmadoPath = "documentos/{$usuario->id}/firmados/{$documento->id}.pdf";
+                $pdfFirmado = $this->pdfSigner->estampar(
+                    $disk->path($documento->archivo_path),
+                    $disk->path($firmaPath),
+                    $usuario,
+                    $datos,
+                    $firmadoAt,
+                );
+
+                if (! $disk->put($archivoFirmadoPath, $pdfFirmado)) {
+                    throw ValidationException::withMessages([
+                        'archivo' => 'No se pudo guardar el PDF firmado. Intentá nuevamente.',
+                    ]);
+                }
+            }
+
             $documento->forceFill([
                 'estado_firma' => Documento::ESTADO_FIRMADO,
-                'firmado_at' => now(),
+                'firmado_at' => $firmadoAt,
                 'firma_conforme' => (bool) $datos['conforme'],
                 'motivo_disconformidad' => null,
                 'codigo_disconformidad' => $datos['conforme']
                     ? null
                     : $datos['codigo_disconformidad'],
                 'firma_path' => $firmaPath,
+                'archivo_firmado_path' => $archivoFirmadoPath,
             ])->save();
 
             return $documento;

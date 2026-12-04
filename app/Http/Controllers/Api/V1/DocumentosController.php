@@ -59,16 +59,25 @@ class DocumentosController extends Controller
     {
         $usuario = $request->user();
         abort_unless($usuario instanceof User && $documento->user_id === $usuario->id, 404);
+        $archivoFirmado = $documento->estado_firma === Documento::ESTADO_FIRMADO
+            && is_string($documento->archivo_firmado_path)
+            && $documento->archivo_firmado_path !== '';
+        $archivoPath = $archivoFirmado
+            ? $documento->archivo_firmado_path
+            : $documento->archivo_path;
+
         abort_unless(
-            is_string($documento->archivo_path)
-                && $documento->archivo_path !== ''
-                && Storage::disk('local')->exists($documento->archivo_path),
+            is_string($archivoPath)
+                && $archivoPath !== ''
+                && Storage::disk('local')->exists($archivoPath),
             404,
         );
 
         return Storage::disk('local')->response(
-            $documento->archivo_path,
-            "recibo-{$documento->id}.pdf",
+            $archivoPath,
+            $archivoFirmado
+                ? "documento-{$documento->id}-firmado.pdf"
+                : "documento-{$documento->id}.pdf",
             [
                 'Content-Type' => 'application/pdf',
                 'Cache-Control' => 'private, no-store',
@@ -90,6 +99,7 @@ class DocumentosController extends Controller
             'titulo' => $documento->titulo,
             'descripcion' => $documento->descripcion,
             'archivo_url' => $documento->archivo_path !== null
+                || $documento->archivo_firmado_path !== null
                 ? route('api.v1.documentos.archivo', $documento)
                 : null,
             'periodo' => $documento->periodo,

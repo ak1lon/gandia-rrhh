@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'titulo',
     'descripcion',
     'archivo_path',
+    'archivo_firmado_path',
     'periodo',
     'estado_firma',
     'requiere_firma',
