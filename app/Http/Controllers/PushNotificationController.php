@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Services\PushNotificationDispatcher;
 use App\Services\NotificationTrackingMetrics;
 use Carbon\Carbon;
+use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -465,6 +466,20 @@ class PushNotificationController extends Controller
         $data['attachments'] = $this->attachmentsForClient($template->attachments);
 
         return response()->json($data);
+    }
+
+    public function templates(): View
+    {
+        return view('push-notifications.templates', [
+            'templates' => PushNotificationTemplate::query()->orderBy('nombre')->get(),
+        ]);
+    }
+
+    public function destroyTemplate(PushNotificationTemplate $template): RedirectResponse
+    {
+        $template->delete();
+
+        return redirect()->route('cola-revision.templates.index')->with('success', 'Plantilla eliminada.');
     }
 
     public function storeExternalGroup(Request $request): JsonResponse

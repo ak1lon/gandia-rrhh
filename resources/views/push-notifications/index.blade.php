@@ -2220,9 +2220,10 @@ document.addEventListener('DOMContentLoaded', function() {
     });
 
     updateSelectedCount();
-    if (window.location.pathname.endsWith('/preestablecidas')) {
-        document.getElementById('notificationTemplates').scrollIntoView({ block: 'center' });
-        notificationTemplateSelect.focus();
+    const preselectedTemplate = new URLSearchParams(window.location.search).get('plantilla');
+    if (preselectedTemplate) {
+        notificationTemplateSelect.value = preselectedTemplate;
+        document.getElementById('btnApplyNotificationTemplate').click();
     }
     if (window.lucide) {
         lucide.createIcons();
