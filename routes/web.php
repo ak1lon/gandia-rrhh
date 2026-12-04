@@ -55,6 +55,15 @@ Route::middleware('auth')->group(function () {
         ->name('cola-revision.motivo-latest');
     Route::post('/cola-revision/plantillas', [PushNotificationController::class, 'storeTemplate'])
         ->name('cola-revision.templates.store');
+    Route::get('/cola-revision/preestablecidas', [PushNotificationController::class, 'index'])
+        ->name('cola-revision.templates.index');
+    Route::post('/cola-revision/grupos-externos', [PushNotificationController::class, 'storeExternalGroup'])
+        ->name('cola-revision.external-groups.store');
+    Route::post('/cola-revision/grupos-externos/{grupo}/receptores', [PushNotificationController::class, 'addExternalGroupRecipients'])
+        ->whereNumber('grupo')
+        ->name('cola-revision.external-groups.recipients');
+    Route::post('/cola-revision/listas-lideres', [PushNotificationController::class, 'storeLeaderList'])
+        ->name('cola-revision.leader-lists.store');
     Route::get('/cola-revision/plantillas/{template}', [PushNotificationController::class, 'showTemplate'])
         ->whereNumber('template')
         ->name('cola-revision.templates.show');

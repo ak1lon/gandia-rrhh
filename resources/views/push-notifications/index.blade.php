@@ -69,7 +69,7 @@
                             Guardar plantilla
                         </button>
                     </div>
-                    <p class="text-[10px] text-[#707680]">Guarda contenido y enlaces, sin destinatarios, adjuntos ni programación.</p>
+                    <p class="text-[10px] text-[#707680]">Guarda contenido, enlaces y adjuntos, sin destinatarios ni programación.</p>
                 </div>
 
                 <!-- Fecha -->
@@ -118,7 +118,7 @@
                     <div class="col-span-9 relative">
                         <select name="motivo_id" id="motivoIdInput"
                             data-latest-url="{{ route('cola-revision.motivo-latest', ['motivo' => '__MOTIVO__']) }}"
-                            class="mb-1.5 w-full px-3 py-1.5 text-xs font-semibold bg-[#faf7f2] border border-[#ede7df] rounded-xl text-[#191f26] focus:outline-none focus:border-[#b3493b]">
+                            class="mb-1.5 w-full px-3 py-1.5 pr-8 text-xs font-semibold bg-[#faf7f2] border border-[#ede7df] rounded-xl text-[#191f26] focus:outline-none focus:border-[#b3493b] appearance-none">
                             <option value="">-- Elegir motivo del catálogo --</option>
                             @foreach($motivoCatalogo as $motivo)
                                 <option value="{{ $motivo->id }}" data-description="{{ $motivo->descripcion }}"
@@ -127,6 +127,7 @@
                                 </option>
                             @endforeach
                         </select>
+                        <style>#reasonInput::-webkit-calendar-picker-indicator { display: none !important; }</style>
                         <input list="motivosList" name="reason" id="reasonInput" required value="{{ old('reason') }}" placeholder="Seleccionar o escribir motivo..."
                             class="w-full px-3 py-1.5 text-xs font-semibold bg-[#faf7f2] border border-[#ede7df] rounded-xl text-[#191f26] focus:outline-none focus:border-[#b3493b] pr-8">
                         <datalist id="motivosList">
@@ -264,11 +265,26 @@
                                 <i data-lucide="chevron-down" class="w-3.5 h-3.5 text-gray-500 absolute right-2.5 top-2 pointer-events-none"></i>
                             </div>
                         </div>
-                        <div id="filterBlockLider" class="filter-block space-y-1">
+                        <div id="filterBlockLider" class="filter-block space-y-1.5">
                             <label class="inline-flex items-center gap-1.5 cursor-pointer select-none">
                                 <input type="checkbox" id="checkAllLideres" class="w-3.5 h-3.5 rounded border-[#ede7df] text-[#b3493b] focus:ring-0">
                                 <span class="font-bold text-[#585f69] text-[11px]">Todos los Líderes de sucursal</span>
                             </label>
+                            <div class="flex gap-2">
+                                <select id="leaderListSelect" class="min-w-0 flex-1 px-3 py-1.5 bg-[#faf7f2] border border-[#ede7df] rounded-xl text-[#191f26] focus:outline-none focus:border-[#b3493b] text-xs">
+                                    <option value="">-- Seleccionar lista de líderes --</option>
+                                    @foreach($leaderLists as $leaderList)
+                                        <option value="{{ $leaderList->id }}" data-user-ids="{{ json_encode($leaderList->user_ids) }}">{{ $leaderList->nombre }} ({{ count($leaderList->user_ids) }})</option>
+                                    @endforeach
+                                </select>
+                                <button type="button" id="btnLoadLeaderList" class="rounded-xl bg-[#faebe8] px-3 py-1.5 text-[10px] font-bold text-[#b3493b]">Cargar lista</button>
+                            </div>
+                            <div class="flex gap-2">
+                                <input type="text" id="leaderListName" maxlength="255" autocomplete="off" placeholder="Nombre para guardar la selección actual como lista"
+                                    data-store-url="{{ route('cola-revision.leader-lists.store') }}"
+                                    class="min-w-0 flex-1 px-3 py-1.5 bg-white border border-[#ede7df] rounded-xl text-xs focus:outline-none focus:border-[#b3493b]">
+                                <button type="button" id="btnSaveLeaderList" class="rounded-xl border border-[#b3493b] px-3 py-1.5 text-[10px] font-bold text-[#b3493b] hover:bg-[#faebe8]">Guardar lista</button>
+                            </div>
                         </div>
                     </div>
 
@@ -358,6 +374,10 @@
                                     class="rounded-xl bg-[#faebe8] px-3 py-1.5 text-[10px] font-bold text-[#b3493b]">
                                     Añadir grupo
                                 </button>
+                                <button type="button" id="btnManageExternalGroups"
+                                    class="rounded-xl border border-[#b3493b] px-3 py-1.5 text-[10px] font-bold text-[#b3493b] hover:bg-[#faebe8]">
+                                    Administrar grupos
+                                </button>
                             </div>
                             <div class="max-h-36 overflow-y-auto divide-y divide-[#ede7df] rounded-xl border border-[#ede7df] bg-white text-xs" id="externalRecipientsTableBody">
                                 @foreach($externalRecipients as $externalRecipient)
@@ -394,10 +414,17 @@
 
                         <div class="space-y-1.5">
                             <label class="block text-xs font-bold text-[#585f69]">Enlace opcional (URL)</label>
-                            <input type="url" name="link_url" id="linkUrlInput" value="{{ old('link_url') }}" placeholder="https://ejemplo.com/recurso"
+                            @php
+                                $oldLinkUrl = old('url', old('link_url', ''));
+                                $oldButtonText = old('button_text', old('action_text', ''));
+                                if (trim((string) $oldButtonText) === trim((string) $oldLinkUrl)) {
+                                    $oldButtonText = '';
+                                }
+                            @endphp
+                            <input type="url" name="url" id="linkUrlInput" autocomplete="off" value="{{ $oldLinkUrl }}" placeholder="https://ejemplo.com/recurso"
                                 class="w-full px-3 py-1.5 text-xs bg-[#faf7f2] border border-[#ede7df] rounded-xl text-[#191f26] focus:outline-none focus:border-[#b3493b]">
-                            <div id="actionTextWrapper" class="{{ old('link_url') ? '' : 'hidden' }}">
-                                <input type="text" name="action_text" id="actionTextInput" maxlength="60" value="{{ old('action_text') }}"
+                            <div id="actionTextWrapper" class="{{ $oldLinkUrl ? '' : 'hidden' }}">
+                                <input type="text" name="button_text" id="actionTextInput" maxlength="255" autocomplete="off" value="{{ $oldButtonText }}"
                                     placeholder="Texto del botón (opcional, ej. Abrir enlace)"
                                     class="w-full px-3 py-1.5 text-xs bg-[#faf7f2] border border-[#ede7df] rounded-xl text-[#191f26] focus:outline-none focus:border-[#b3493b]">
                             </div>
@@ -424,6 +451,7 @@
                                 {{ number_format($attachmentConfig['max_total_size_kb'] / 1024, 1) }} MB en total.
                             </p>
                             <div id="attachmentDraftList" class="space-y-1.5"></div>
+                            <div id="reusedAttachmentInputs"></div>
                         </div>
 
                         @php
@@ -608,7 +636,7 @@
                                             }
                                             $viewerAttachments[] = [
                                                 'url' => asset('storage/' . ltrim((string) $attachment['path'], '/')),
-                                                'name' => (string) ($attachment['name'] ?? basename((string) $attachment['path'])),
+                                                'path' => (string) $attachment['path'], 'name' => (string) ($attachment['name'] ?? basename((string) $attachment['path'])),
                                                 'mime_type' => (string) ($attachment['mime_type'] ?? 'application/octet-stream'),
                                             ];
                                         }
@@ -623,7 +651,7 @@
                                         };
                                         $viewerAttachments[] = [
                                             'url' => asset('storage/' . ltrim($n->image_path, '/')),
-                                            'name' => basename($n->image_path),
+                                            'path' => $n->image_path, 'name' => basename($n->image_path),
                                             'mime_type' => $imageMimeType,
                                         ];
                                     }
@@ -642,7 +670,7 @@
                                     data-image="{{ $n->image_path ? asset('storage/' . $n->image_path) : '' }}"
                                     data-attachments="{{ json_encode($viewerAttachments, JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP | JSON_HEX_TAG) }}"
                                     data-link-url="{{ $n->link_url ?? '' }}"
-                                    data-action-text="{{ $n->action_text ?? '' }}"
+                                    data-action-text="{{ $n->action_text === $n->link_url ? '' : ($n->action_text ?? '') }}"
                                     data-scheduled-at="{{ $scheduledFormatted }}"
                                     data-scheduled-at-input="{{ $scheduledInputVal }}"
                                     data-sent-at="{{ $sentFormatted }}"
@@ -870,6 +898,30 @@
 
     </div>
 </div>
+
+<dialog id="externalGroupsDialog" class="m-auto w-full max-w-lg rounded-2xl border border-[#ede7df] bg-white p-0 shadow-xl backdrop:bg-black/40">
+    <div class="space-y-3 p-4">
+        <div class="flex items-center justify-between">
+            <h3 class="text-sm font-extrabold text-[#191f26]">Administrar grupos de receptores externos</h3>
+            <button type="button" id="btnCloseExternalGroups" class="text-lg font-bold leading-none text-[#585f69]" aria-label="Cerrar">&times;</button>
+        </div>
+        <div class="flex gap-2">
+            <input type="text" id="newExternalGroupName" maxlength="255" autocomplete="off" placeholder="Nombre del nuevo grupo"
+                data-store-url="{{ route('cola-revision.external-groups.store') }}"
+                data-recipients-url="{{ route('cola-revision.external-groups.recipients', ['grupo' => '__GROUP__']) }}"
+                class="min-w-0 flex-1 rounded-xl border border-[#ede7df] px-3 py-1.5 text-xs focus:outline-none focus:border-[#b3493b]">
+            <button type="button" id="btnCreateExternalGroup" class="rounded-xl bg-[#faebe8] px-3 py-1.5 text-[10px] font-bold text-[#b3493b]">Crear grupo</button>
+        </div>
+        <div id="externalGroupsStatus" class="hidden text-[10px] text-[#585f69]" role="status" aria-live="polite"></div>
+        <div id="externalGroupsList" class="max-h-80 space-y-2 overflow-y-auto"></div>
+    </div>
+</dialog>
+
+<script id="externalGroupsData" type="application/json">@json($externalGroups->map(fn ($group) => [
+    'id' => $group->id,
+    'nombre' => $group->nombre,
+    'receptores' => $group->receptores->map(fn ($receptor) => ['id' => $receptor->id, 'dni' => $receptor->dni, 'nombre' => $receptor->nombre])->values(),
+])->values(), JSON_HEX_TAG | JSON_HEX_AMP)</script>
 
 <script>
 document.addEventListener('DOMContentLoaded', function() {
@@ -1351,6 +1403,8 @@ document.addEventListener('DOMContentLoaded', function() {
     const attachmentsInput = document.getElementById('attachmentsInput');
     const attachmentDraftList = document.getElementById('attachmentDraftList');
     const selectedFiles = [];
+    let preloadedAttachments = [];
+    const reusedAttachmentInputs = document.getElementById('reusedAttachmentInputs');
     const allowedMimeMap = JSON.parse(attachmentsInput.dataset.mimeMap || '{}');
     const maxAttachmentFiles = Number(attachmentsInput.dataset.maxFiles);
     const maxFileSizeBytes = Number(attachmentsInput.dataset.maxFileSizeBytes);
@@ -1389,9 +1443,13 @@ document.addEventListener('DOMContentLoaded', function() {
         document.querySelectorAll('input[name="priority"]').forEach(input => {
             input.checked = input.value === String(data.priority || 'normal').toLowerCase();
         });
-        linkUrlInput.value = data.link_url || '';
-        actionTextInput.value = data.action_text || '';
+        const linkUrl = data.url || data.link_url || '';
+        const buttonText = data.button_text || data.action_text || '';
+        linkUrlInput.value = linkUrl;
+        actionTextInput.value = buttonText === linkUrl ? '' : buttonText;
         syncLinkFields();
+        preloadedAttachments = (Array.isArray(data.attachments) ? data.attachments : [])
+            .filter(attachment => attachment && attachment.path);
         renderDraftAttachments();
     }
 
@@ -1468,6 +1526,33 @@ document.addEventListener('DOMContentLoaded', function() {
 
     function renderDraftAttachments() {
         attachmentDraftList.replaceChildren();
+        reusedAttachmentInputs.replaceChildren();
+
+        preloadedAttachments.forEach((attachment, index) => {
+            ['path', 'name'].forEach(field => {
+                const hidden = document.createElement('input');
+                hidden.type = 'hidden';
+                hidden.name = `reused_attachments[${index}][${field}]`;
+                hidden.value = attachment[field] || '';
+                reusedAttachmentInputs.appendChild(hidden);
+            });
+            const row = document.createElement('div');
+            row.className = 'flex items-center justify-between gap-2 rounded-lg border border-[#ede7df] bg-white px-2.5 py-1.5 text-[10px]';
+            const label = document.createElement('span');
+            label.className = 'min-w-0 truncate text-[#585f69]';
+            label.textContent = `${attachment.name || attachment.path} · adjunto original`;
+            const remove = document.createElement('button');
+            remove.type = 'button';
+            remove.className = 'shrink-0 font-bold text-[#b3493b] hover:underline';
+            remove.textContent = 'Quitar';
+            remove.setAttribute('aria-label', `Quitar ${attachment.name || attachment.path}`);
+            remove.addEventListener('click', () => {
+                preloadedAttachments.splice(index, 1);
+                renderDraftAttachments();
+            });
+            row.append(label, remove);
+            attachmentDraftList.appendChild(row);
+        });
 
         selectedFiles.forEach((file, index) => {
             const row = document.createElement('div');
@@ -1531,7 +1616,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 existing.lastModified === file.lastModified
             );
             if (duplicate) return;
-            if (selectedFiles.length >= maxAttachmentFiles) {
+            if (selectedFiles.length + preloadedAttachments.length >= maxAttachmentFiles) {
                 rejected.push(`Solo se permiten ${maxAttachmentFiles} archivos.`);
                 return;
             }
@@ -1572,8 +1657,13 @@ document.addEventListener('DOMContentLoaded', function() {
     // 3. Lógica interactiva de los Filtros de Destinatarios ("Para")
     const checkboxes = document.querySelectorAll('.recipient-checkbox');
     const employeeRows = document.querySelectorAll('.employee-row');
-    const externalCheckboxes = document.querySelectorAll('.external-recipient-checkbox');
-    const externalRows = document.querySelectorAll('.external-recipient-row');
+    let externalCheckboxes = document.querySelectorAll('.external-recipient-checkbox');
+    let externalRows = document.querySelectorAll('.external-recipient-row');
+    const externalRecipientsTableBody = document.getElementById('externalRecipientsTableBody');
+    function refreshExternalNodes() {
+        externalCheckboxes = document.querySelectorAll('.external-recipient-checkbox');
+        externalRows = document.querySelectorAll('.external-recipient-row');
+    }
     const externalRecipientsDetails = document.getElementById('externalRecipientsDetails');
     const manualDniInput = document.getElementById('manualDniInput');
     const manualDniSelections = document.getElementById('manualDniSelections');
@@ -1597,8 +1687,8 @@ document.addEventListener('DOMContentLoaded', function() {
     checkboxes.forEach(cb => {
         cb.addEventListener('change', updateSelectedCount);
     });
-    externalCheckboxes.forEach(cb => {
-        cb.addEventListener('change', updateSelectedCount);
+    externalRecipientsTableBody.addEventListener('change', function(event) {
+        if (event.target.classList.contains('external-recipient-checkbox')) updateSelectedCount();
     });
 
     document.getElementById('btnAddManualDni').addEventListener('click', function() {
@@ -1653,6 +1743,15 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     });
 
+    function csrfToken() {
+        return document.querySelector('#notificationForm input[name="_token"]').value;
+    }
+
+    function firstErrorMessage(result) {
+        const errors = result && result.errors ? Object.values(result.errors).flat() : [];
+        return errors[0] || (result && result.message) || 'Ocurrió un error inesperado.';
+    }
+
     document.getElementById('btnAddExternalGroups').addEventListener('click', function() {
         Array.from(document.getElementById('externalGroupSelect').selectedOptions).forEach(option => {
             if (!option.value) return;
@@ -1671,6 +1770,160 @@ document.addEventListener('DOMContentLoaded', function() {
         updateSelectedCount();
     });
 
+    const externalGroupsDialog = document.getElementById('externalGroupsDialog');
+    const externalGroupsList = document.getElementById('externalGroupsList');
+    const externalGroupsStatus = document.getElementById('externalGroupsStatus');
+    const newExternalGroupName = document.getElementById('newExternalGroupName');
+    const externalGroupSelectEl = document.getElementById('externalGroupSelect');
+    const externalGroups = JSON.parse(document.getElementById('externalGroupsData').textContent || '[]');
+
+    function showGroupsStatus(message, isError = false) {
+        externalGroupsStatus.textContent = message;
+        externalGroupsStatus.classList.toggle('hidden', !message);
+        externalGroupsStatus.classList.toggle('text-[#b3493b]', isError);
+    }
+
+    function syncGroupOption(group) {
+        let option = Array.from(externalGroupSelectEl.options).find(candidate => candidate.value === String(group.id));
+        if (!option) {
+            option = document.createElement('option');
+            option.value = String(group.id);
+            externalGroupSelectEl.appendChild(option);
+        }
+        option.dataset.recipientIds = JSON.stringify(group.receptores.map(receptor => receptor.id));
+        option.textContent = `${group.nombre} (${group.receptores.length})`;
+    }
+
+    function appendExternalRecipientRow(receptor, groupName) {
+        const exists = Array.from(externalRows).some(row => row.dataset.dni === receptor.dni);
+        if (exists) {
+            const row = Array.from(externalRows).find(candidate => candidate.dataset.dni === receptor.dni);
+            row.querySelector('.text-\\[9px\\]').textContent = groupName;
+            return;
+        }
+        const row = document.createElement('label');
+        row.className = 'external-recipient-row flex items-center justify-between gap-2 px-3 py-2 hover:bg-[#fbf8f2] cursor-pointer';
+        row.dataset.dni = receptor.dni;
+        row.dataset.name = receptor.nombre;
+        const checkbox = document.createElement('input');
+        checkbox.type = 'checkbox';
+        checkbox.name = 'external_recipients[]';
+        checkbox.value = String(receptor.id);
+        checkbox.className = 'external-recipient-checkbox w-3.5 h-3.5 text-[#b3493b] rounded border-gray-300 focus:ring-0';
+        const text = document.createElement('span');
+        text.className = 'min-w-0 flex-1 truncate text-[11px] text-[#191f26]';
+        const dni = document.createElement('span');
+        dni.className = 'font-mono font-bold text-[#b3493b]';
+        dni.textContent = receptor.dni;
+        const groupLabel = document.createElement('span');
+        groupLabel.className = 'block text-[9px] text-[#707680]';
+        groupLabel.textContent = groupName;
+        text.append(dni, ` · ${receptor.nombre}`, groupLabel);
+        row.append(checkbox, text);
+        const emptyNotice = externalRecipientsTableBody.querySelector('p');
+        if (emptyNotice) emptyNotice.remove();
+        externalRecipientsTableBody.appendChild(row);
+        refreshExternalNodes();
+    }
+
+    function renderExternalGroups() {
+        externalGroupsList.replaceChildren();
+        if (externalGroups.length === 0) {
+            const empty = document.createElement('p');
+            empty.className = 'text-[10px] text-[#707680]';
+            empty.textContent = 'Todavía no hay grupos creados.';
+            externalGroupsList.appendChild(empty);
+            return;
+        }
+        externalGroups.forEach(group => {
+            const details = document.createElement('details');
+            details.className = 'rounded-xl border border-[#ede7df] bg-[#fbf8f2]';
+            details.dataset.groupId = String(group.id);
+            const summary = document.createElement('summary');
+            summary.className = 'cursor-pointer px-3 py-2 text-[11px] font-bold text-[#585f69]';
+            summary.textContent = `${group.nombre} (${group.receptores.length})`;
+            const body = document.createElement('div');
+            body.className = 'space-y-2 px-3 pb-3';
+            const members = document.createElement('p');
+            members.className = 'break-words text-[10px] text-[#585f69]';
+            members.textContent = group.receptores.length
+                ? group.receptores.map(receptor => receptor.dni).join(', ')
+                : 'Sin integrantes.';
+            const textarea = document.createElement('textarea');
+            textarea.rows = 3;
+            textarea.placeholder = 'DNIs separados por comas o saltos de línea';
+            textarea.className = 'w-full rounded-xl border border-[#ede7df] bg-white px-3 py-1.5 text-xs focus:outline-none focus:border-[#b3493b]';
+            const addButton = document.createElement('button');
+            addButton.type = 'button';
+            addButton.className = 'rounded-xl bg-[#faebe8] px-3 py-1.5 text-[10px] font-bold text-[#b3493b]';
+            addButton.textContent = 'Cargar DNIs';
+            addButton.addEventListener('click', () => addDnisToGroup(group, textarea, details));
+            body.append(members, textarea, addButton);
+            details.append(summary, body);
+            externalGroupsList.appendChild(details);
+        });
+    }
+
+    async function addDnisToGroup(group, textarea, details) {
+        const dnis = textarea.value.trim();
+        if (!dnis) {
+            showGroupsStatus('Ingresa al menos un DNI.', true);
+            return;
+        }
+        try {
+            const url = newExternalGroupName.dataset.recipientsUrl.replace('__GROUP__', encodeURIComponent(group.id));
+            const response = await fetch(url, {
+                method: 'POST',
+                headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrfToken() },
+                body: JSON.stringify({ dnis }),
+            });
+            const result = await response.json();
+            if (!response.ok) throw new Error(firstErrorMessage(result));
+            group.receptores = result.group.receptores;
+            syncGroupOption(group);
+            result.added.forEach(receptor => appendExternalRecipientRow(receptor, group.nombre));
+            renderExternalGroups();
+            const reopened = externalGroupsList.querySelector(`details[data-group-id="${group.id}"]`);
+            if (reopened) reopened.open = true;
+            showGroupsStatus(result.invalid.length
+                ? `Se cargaron ${result.added.length} DNIs. Ignorados por formato inválido: ${result.invalid.join(', ')}`
+                : `Se cargaron ${result.added.length} DNIs.`);
+        } catch (error) {
+            showGroupsStatus(error.message, true);
+        }
+    }
+
+    document.getElementById('btnManageExternalGroups').addEventListener('click', function() {
+        showGroupsStatus('');
+        renderExternalGroups();
+        externalGroupsDialog.showModal();
+    });
+    document.getElementById('btnCloseExternalGroups').addEventListener('click', () => externalGroupsDialog.close());
+
+    document.getElementById('btnCreateExternalGroup').addEventListener('click', async function() {
+        const nombre = newExternalGroupName.value.trim();
+        if (!nombre) {
+            showGroupsStatus('Ingresa un nombre para el grupo.', true);
+            return;
+        }
+        try {
+            const response = await fetch(newExternalGroupName.dataset.storeUrl, {
+                method: 'POST',
+                headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrfToken() },
+                body: JSON.stringify({ nombre }),
+            });
+            const result = await response.json();
+            if (!response.ok) throw new Error(firstErrorMessage(result));
+            externalGroups.push(result);
+            syncGroupOption(result);
+            newExternalGroupName.value = '';
+            renderExternalGroups();
+            showGroupsStatus('Grupo creado.');
+        } catch (error) {
+            showGroupsStatus(error.message, true);
+        }
+    });
+
     // Modos de filtro (Cargo Sap, Sección, Legajo)
     const filterRadios = document.querySelectorAll('input[name="filterMode"]');
     const blockCargo = document.getElementById('filterBlockCargo');
@@ -1681,6 +1934,9 @@ document.addEventListener('DOMContentLoaded', function() {
 
     function highlightActiveFilterMode() {
         const activeMode = document.querySelector('input[name="filterMode"]:checked').value;
+        [blockCargo, blockSeccion, blockLegajo, blockEmpresa].forEach(block => {
+            block.classList.toggle('hidden', activeMode === 'lider');
+        });
         blockCargo.classList.toggle('opacity-40', activeMode !== 'cargo');
         blockSeccion.classList.toggle('opacity-40', activeMode !== 'seccion');
         blockLegajo.classList.toggle('opacity-40', activeMode !== 'legajo');
@@ -1707,6 +1963,19 @@ document.addEventListener('DOMContentLoaded', function() {
         updateSelectedCount();
     }
 
+    const bulkFilters = [];
+    function toggleBulk(checkbox, predicate) {
+        if (!bulkFilters.some(filter => filter.checkbox === checkbox)) {
+            bulkFilters.push({ checkbox, predicate });
+        }
+        if (checkbox.checked) {
+            checkRows(predicate, true);
+            return;
+        }
+        const stillCovering = bulkFilters.filter(filter => filter.checkbox.checked);
+        checkRows(row => predicate(row) && !stillCovering.some(filter => filter.predicate(row)), false);
+    }
+
     function isLeaderRow(row) {
         const cargo = (row.dataset.cargo || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
         return cargo.includes('lider de sucursal');
@@ -1717,7 +1986,7 @@ document.addEventListener('DOMContentLoaded', function() {
     const selectCargo = document.getElementById('selectCargo');
     checkAllCargos.addEventListener('change', function() {
         selectCargo.value = '';
-        checkRows(row => (row.dataset.cargo || '') !== '', this.checked);
+        toggleBulk(checkAllCargos, row => (row.dataset.cargo || '') !== '');
     });
 
     selectCargo.addEventListener('change', function() {
@@ -1731,7 +2000,7 @@ document.addEventListener('DOMContentLoaded', function() {
     const selectSeccion = document.getElementById('selectSeccion');
     checkAllSecciones.addEventListener('change', function() {
         selectSeccion.value = '';
-        checkRows(row => (row.dataset.seccion || '') !== '', this.checked);
+        toggleBulk(checkAllSecciones, row => (row.dataset.seccion || '') !== '');
     });
 
     selectSeccion.addEventListener('change', function() {
@@ -1744,7 +2013,7 @@ document.addEventListener('DOMContentLoaded', function() {
     const selectEmpresa = document.getElementById('selectEmpresa');
     checkAllEmpresas.addEventListener('change', function() {
         selectEmpresa.value = '';
-        checkRows(row => (row.dataset.empresa || '') !== '', this.checked);
+        toggleBulk(checkAllEmpresas, row => (row.dataset.empresa || '') !== '');
     });
 
     selectEmpresa.addEventListener('change', function() {
@@ -1755,7 +2024,55 @@ document.addEventListener('DOMContentLoaded', function() {
 
     const checkAllLideres = document.getElementById('checkAllLideres');
     checkAllLideres.addEventListener('change', function() {
-        checkRows(isLeaderRow, this.checked);
+        toggleBulk(checkAllLideres, isLeaderRow);
+    });
+
+    const leaderListSelect = document.getElementById('leaderListSelect');
+    document.getElementById('btnLoadLeaderList').addEventListener('click', function() {
+        const option = leaderListSelect.selectedOptions[0];
+        if (!option || !option.value) {
+            alert('Selecciona una lista de líderes para cargar.');
+            return;
+        }
+        let userIds = [];
+        try {
+            userIds = JSON.parse(option.dataset.userIds || '[]').map(String);
+        } catch (_) {
+            userIds = [];
+        }
+        checkRows(row => userIds.includes(row.dataset.id));
+    });
+
+    document.getElementById('btnSaveLeaderList').addEventListener('click', async function() {
+        const nameInput = document.getElementById('leaderListName');
+        const nombre = nameInput.value.trim();
+        const userIds = Array.from(document.querySelectorAll('.recipient-checkbox:checked')).map(cb => Number(cb.value));
+        if (!nombre) {
+            alert('Ingresa un nombre para la lista.');
+            return;
+        }
+        if (userIds.length === 0) {
+            alert('Selecciona al menos un destinatario interno para guardar la lista.');
+            return;
+        }
+        try {
+            const response = await fetch(nameInput.dataset.storeUrl, {
+                method: 'POST',
+                headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrfToken() },
+                body: JSON.stringify({ nombre, user_ids: userIds }),
+            });
+            const result = await response.json();
+            if (!response.ok) throw new Error(firstErrorMessage(result));
+            const option = document.createElement('option');
+            option.value = String(result.id);
+            option.dataset.userIds = JSON.stringify(result.user_ids);
+            option.textContent = `${result.nombre} (${result.user_ids.length})`;
+            leaderListSelect.appendChild(option);
+            leaderListSelect.value = option.value;
+            nameInput.value = '';
+        } catch (error) {
+            alert(error.message || 'No se pudo guardar la lista.');
+        }
     });
 
     // Checkbox "Todos los Legajos" y búsqueda rápida
@@ -1834,6 +2151,7 @@ document.addEventListener('DOMContentLoaded', function() {
             priority: (selectedNotificationRow.dataset.priority || 'normal').toLowerCase(),
             link_url: selectedNotificationRow.dataset.linkUrl || '',
             action_text: selectedNotificationRow.dataset.actionText || '',
+            attachments: JSON.parse(selectedNotificationRow.dataset.attachments || '[]'),
         });
         document.getElementById('btnClearSelection').click();
         notificationTemplateSelect.value = '';
@@ -1851,7 +2169,7 @@ document.addEventListener('DOMContentLoaded', function() {
         dateInput.value = localDate;
 
         if (notificationDetailDialog.open) notificationDetailDialog.close();
-        showPrefillStatus('Contenido reutilizado. Confirma los datos y selecciona nuevamente los destinatarios.');
+        showPrefillStatus('Contenido y adjuntos reutilizados. Confirma los datos y selecciona nuevamente los destinatarios.');
         document.getElementById('notificationForm').scrollIntoView({ behavior: 'smooth', block: 'start' });
         titleInput.focus();
     });
@@ -1899,6 +2217,10 @@ document.addEventListener('DOMContentLoaded', function() {
     });
 
     updateSelectedCount();
+    if (window.location.pathname.endsWith('/preestablecidas')) {
+        document.getElementById('notificationTemplates').scrollIntoView({ block: 'center' });
+        notificationTemplateSelect.focus();
+    }
     if (window.lucide) {
         lucide.createIcons();
     }

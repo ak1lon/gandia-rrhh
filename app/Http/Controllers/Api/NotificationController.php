@@ -62,6 +62,9 @@ class NotificationController extends Controller
 
         return response()->json($notifications->map(function (PushNotification $notification) use ($trackingByNotification): array {
             $tracking = $trackingByNotification->get($notification->id);
+            $buttonText = $notification->action_text === $notification->link_url
+                ? null
+                : $notification->action_text;
 
             return [
                 'id' => $notification->id,
@@ -73,7 +76,9 @@ class NotificationController extends Controller
                 'image' => $notification->image_path ? url(Storage::url($notification->image_path)) : null,
                 'link' => $notification->link_url,
                 'link_url' => $notification->link_url,
-                'action_text' => $notification->action_text,
+                'url' => $notification->link_url,
+                'action_text' => $buttonText,
+                'button_text' => $buttonText,
                 'notification_date' => $notification->notification_date?->format('Y-m-d'),
                 'created_at' => $notification->sent_at ?? $notification->created_at,
                 'es_no_leida' => $tracking?->read_at === null,

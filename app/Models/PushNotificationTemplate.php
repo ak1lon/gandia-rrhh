@@ -18,12 +18,14 @@ class PushNotificationTemplate extends Model
         'priority',
         'link_url',
         'action_text',
+        'attachments',
     ];
 
     protected function casts(): array
     {
         return [
             'sender_show_section' => 'boolean',
+            'attachments' => 'array',
         ];
     }
 

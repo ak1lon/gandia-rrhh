@@ -42,7 +42,6 @@ class PushNotificationDispatcher
 
         if (! empty($notification->link_url)) {
             $payloadData['link'] = (string) $notification->link_url;
-            $payloadData['url'] = (string) $notification->link_url;
         }
 
         if (! empty($notification->action_text)) {
