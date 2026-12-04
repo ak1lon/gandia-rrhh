@@ -18,7 +18,6 @@ class DocumentosController extends Controller
     public function index(Request $request): JsonResponse
     {
         $filtros = $request->validate([
-            'tipo' => ['sometimes', Rule::in(['general', Documento::TIPO_RECIBO_SUELDO])],
             'estado_firma' => [
                 'sometimes',
                 Rule::in([
@@ -31,17 +30,6 @@ class DocumentosController extends Controller
 
         $documentos = Documento::query()
             ->where('user_id', $request->user()->id)
-            ->when(
-                ($filtros['tipo'] ?? null) === 'general',
-                fn ($query) => $query->whereIn('tipo', [
-                    Documento::TIPO_NOTIFICACION,
-                    Documento::TIPO_DOCUMENTO,
-                ]),
-            )
-            ->when(
-                ($filtros['tipo'] ?? null) === Documento::TIPO_RECIBO_SUELDO,
-                fn ($query) => $query->where('tipo', Documento::TIPO_RECIBO_SUELDO),
-            )
             ->when(
                 isset($filtros['estado_firma']),
                 fn ($query) => $query->where('estado_firma', $filtros['estado_firma']),

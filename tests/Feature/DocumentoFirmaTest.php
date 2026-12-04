@@ -65,6 +65,47 @@ class DocumentoFirmaTest extends TestCase
         ]);
     }
 
+    public function test_listado_incluye_todos_los_tipos_aunque_llegue_el_filtro_legacy_general(): void
+    {
+        $usuario = User::factory()->create();
+        $recibo = $this->crearDocumento($usuario, Documento::ESTADO_PENDIENTE);
+        $documento = Documento::query()->create([
+            'user_id' => $usuario->id,
+            'codigo' => 'documento-firmado',
+            'tipo' => Documento::TIPO_DOCUMENTO,
+            'titulo' => 'Documento firmado',
+            'estado_firma' => Documento::ESTADO_FIRMADO,
+            'requiere_firma' => true,
+        ]);
+        Documento::query()->create([
+            'user_id' => $usuario->id,
+            'codigo' => 'notificacion',
+            'tipo' => Documento::TIPO_NOTIFICACION,
+            'titulo' => 'Notificación',
+            'estado_firma' => Documento::ESTADO_NO_REQUIERE_FIRMA,
+            'requiere_firma' => false,
+        ]);
+
+        $this->actingAs($usuario, 'sanctum')
+            ->getJson('/api/v1/documentos?tipo=general')
+            ->assertOk()
+            ->assertJsonCount(3, 'documentos')
+            ->assertJsonFragment([
+                'id' => $recibo->id,
+                'tipo' => Documento::TIPO_RECIBO_SUELDO,
+            ])
+            ->assertJsonFragment([
+                'id' => $documento->id,
+                'estado_firma' => Documento::ESTADO_FIRMADO,
+            ]);
+
+        $this->actingAs($usuario, 'sanctum')
+            ->getJson('/api/v1/documentos?tipo=general&estado_firma=firmado')
+            ->assertOk()
+            ->assertJsonCount(1, 'documentos')
+            ->assertJsonPath('documentos.0.id', $documento->id);
+    }
+
     public function test_verifica_clave_activa_y_guarda_el_codigo_de_disconformidad(): void
     {
         Storage::fake('local');
