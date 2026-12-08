@@ -2,13 +2,18 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Exceptions\DiditUnavailableException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\LoginRequest;
+use App\Http\Requests\Auth\RecuperarAccesoRequest;
 use App\Models\User;
+use App\Services\RecuperarAccesoService;
 use App\Support\UserPayload;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 
 class AuthController extends Controller
@@ -28,6 +33,43 @@ class AuthController extends Controller
         return response()->json([
             'token' => $token,
             'user' => UserPayload::format($user),
+        ]);
+    }
+
+    public function recoverAccess(
+        RecuperarAccesoRequest $request,
+        RecuperarAccesoService $recuperarAcceso,
+    ): JsonResponse {
+        try {
+            $foto = $request->file('foto_biometrica');
+            if (! $foto instanceof UploadedFile) {
+                throw ValidationException::withMessages([
+                    'foto_biometrica' => 'Tomá una foto para validar tu identidad.',
+                ]);
+            }
+
+            $datos = $request->validated();
+            unset($datos['foto_biometrica']);
+
+            $recuperarAcceso->recuperar(
+                $datos,
+                $foto,
+                (string) $request->ip(),
+            );
+        } catch (DiditUnavailableException $exception) {
+            Log::warning('Servicio de identidad no disponible durante recuperación de acceso.', [
+                'message' => $exception->getMessage(),
+            ]);
+
+            return response()->json([
+                'message' => 'No se pudo validar la identidad en este momento. Intentá nuevamente más tarde.',
+            ], 503);
+        }
+
+        return response()->json([
+            'message' => $request->validated('tipo') === 'password'
+                ? 'Contraseña actualizada. Iniciá sesión con tu nueva contraseña.'
+                : 'Clave de firma actualizada correctamente.',
         ]);
     }
 

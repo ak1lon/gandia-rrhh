@@ -10,8 +10,8 @@ use App\Models\PushNotificationAudit;
 use App\Models\PushNotificationTemplate;
 use App\Models\ReceptorExterno;
 use App\Models\User;
-use App\Services\PushNotificationDispatcher;
 use App\Services\NotificationTrackingMetrics;
+use App\Services\PushNotificationDispatcher;
 use Carbon\Carbon;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
@@ -41,13 +41,13 @@ class PushNotificationController extends Controller
 
         if ($request->filled('q_reason')) {
             $query->where(function ($q) use ($request) {
-                $q->where('reason', 'like', '%' . $request->q_reason . '%')
-                    ->orWhere('title', 'like', '%' . $request->q_reason . '%');
+                $q->where('reason', 'like', '%'.$request->q_reason.'%')
+                    ->orWhere('title', 'like', '%'.$request->q_reason.'%');
             });
         }
 
         if ($request->filled('q_sender')) {
-            $query->where('sender', 'like', '%' . $request->q_sender . '%');
+            $query->where('sender', 'like', '%'.$request->q_sender.'%');
         }
 
         if ($request->filled('q_status')) {
@@ -130,9 +130,6 @@ class PushNotificationController extends Controller
         $notificationTemplates = PushNotificationTemplate::query()
             ->orderBy('nombre')
             ->get(['id', 'nombre']);
-        $leaderLists = ListaDestinatarios::query()
-            ->orderBy('nombre')
-            ->get(['id', 'nombre', 'user_ids']);
         $globalTrackingMetrics = $trackingMetrics->global();
 
         return view('push-notifications.index', compact(
@@ -147,7 +144,6 @@ class PushNotificationController extends Controller
             'motivos',
             'motivoCatalogo',
             'notificationTemplates',
-            'leaderLists',
             'globalTrackingMetrics'
         ));
     }
@@ -190,7 +186,7 @@ class PushNotificationController extends Controller
         foreach ($manualDnis as $dni) {
             $externalRecipient = ReceptorExterno::query()->firstOrCreate(
                 ['dni' => $dni],
-                ['nombre' => 'DNI ' . $dni],
+                ['nombre' => 'DNI '.$dni],
             );
             $externalRecipientIds[] = (int) $externalRecipient->id;
         }
@@ -245,7 +241,7 @@ class PushNotificationController extends Controller
                 'status' => PushNotification::STATUS_PROGRAMADA,
             ]);
 
-            $successMessage = 'Notificación programada para el ' . $scheduledAt->format('d/m/Y H:i') . ' hs.';
+            $successMessage = 'Notificación programada para el '.$scheduledAt->format('d/m/Y H:i').' hs.';
             if ($externalRecipientIds !== []) {
                 $successMessage .= ' Los receptores externos quedaron asociados, sin envío FCM.';
             }
@@ -288,16 +284,16 @@ class PushNotificationController extends Controller
             ->first();
 
         $notificationData = $notification?->only([
-                'title',
-                'motivo_id',
-                'reason',
-                'body',
-                'sender',
-                'sender_show_section',
-                'priority',
-                'link_url',
-                'action_text',
-            ]);
+            'title',
+            'motivo_id',
+            'reason',
+            'body',
+            'sender',
+            'sender_show_section',
+            'priority',
+            'link_url',
+            'action_text',
+        ]);
         if ($notification !== null) {
             $buttonText = $this->normalizeActionText(
                 $notification->link_url,
@@ -316,8 +312,7 @@ class PushNotificationController extends Controller
     public function details(
         PushNotification $notification,
         NotificationTrackingMetrics $trackingMetrics,
-    ): JsonResponse
-    {
+    ): JsonResponse {
         $buttonText = $this->normalizeActionText(
             $notification->link_url,
             $notification->action_text,
@@ -347,7 +342,7 @@ class PushNotificationController extends Controller
 
             return [
                 'type' => 'interno',
-                'name' => $user?->name ?? 'Usuario #' . $id,
+                'name' => $user?->name ?? 'Usuario #'.$id,
                 'identifier' => $user?->legajo ?: $user?->leg_numero,
             ];
         })->concat($externalRecipientIds->map(function (int $id) use ($externalRecipients): array {
@@ -355,7 +350,7 @@ class PushNotificationController extends Controller
 
             return [
                 'type' => 'externo',
-                'name' => $recipient?->nombre ?? 'Receptor #' . $id,
+                'name' => $recipient?->nombre ?? 'Receptor #'.$id,
                 'identifier' => $recipient?->dni,
             ];
         }))->values();
@@ -367,7 +362,7 @@ class PushNotificationController extends Controller
                 }
 
                 if (($attachment['type'] ?? null) === 'file' && ! empty($attachment['path'])) {
-                    $attachment['url'] = asset('storage/' . ltrim((string) $attachment['path'], '/'));
+                    $attachment['url'] = asset('storage/'.ltrim((string) $attachment['path'], '/'));
                 }
 
                 return $attachment;
@@ -472,6 +467,18 @@ class PushNotificationController extends Controller
     {
         return view('push-notifications.templates', [
             'templates' => PushNotificationTemplate::query()->orderBy('nombre')->get(),
+            'scheduledNotifications' => PushNotification::query()
+                ->where('status', PushNotification::STATUS_PROGRAMADA)
+                ->whereNotNull('scheduled_at')
+                ->orderBy('scheduled_at')
+                ->get([
+                    'id',
+                    'title',
+                    'reason',
+                    'scheduled_at',
+                    'recipients',
+                    'external_recipients',
+                ]),
         ]);
     }
 
@@ -522,7 +529,7 @@ class PushNotificationController extends Controller
             foreach ($valid as $dni) {
                 $recipient = ReceptorExterno::query()->firstOrCreate(
                     ['dni' => $dni],
-                    ['nombre' => 'DNI ' . $dni],
+                    ['nombre' => 'DNI '.$dni],
                 );
                 if ($recipient->grupo_id !== $grupo->id) {
                     $recipient->update(['grupo_id' => $grupo->id]);
@@ -707,7 +714,7 @@ class PushNotificationController extends Controller
         }
 
         return redirect()->route('cola-revision.index')
-            ->with('success', 'Notificación reprogramada para el ' . $newScheduledAt->format('d/m/Y H:i') . ' hs.');
+            ->with('success', 'Notificación reprogramada para el '.$newScheduledAt->format('d/m/Y H:i').' hs.');
     }
 
     /**
@@ -737,10 +744,10 @@ class PushNotificationController extends Controller
         $mimeMap = $attachmentConfig['allowed'];
 
         return [
-            'attachments' => ['nullable', 'array', 'max:' . (int) $attachmentConfig['max_files']],
+            'attachments' => ['nullable', 'array', 'max:'.(int) $attachmentConfig['max_files']],
             'attachments.*' => [
                 'file',
-                'max:' . (int) $attachmentConfig['max_file_size_kb'],
+                'max:'.(int) $attachmentConfig['max_file_size_kb'],
                 function (string $attribute, mixed $file, \Closure $fail) use ($mimeMap): void {
                     if (! $file instanceof UploadedFile) {
                         return;
@@ -753,7 +760,7 @@ class PushNotificationController extends Controller
                     }
                 },
             ],
-            'reused_attachments' => ['nullable', 'array', 'max:' . (int) $attachmentConfig['max_files']],
+            'reused_attachments' => ['nullable', 'array', 'max:'.(int) $attachmentConfig['max_files']],
             'reused_attachments.*.path' => ['required', 'string', 'regex:#^notifications/attachments/(?!\.)[A-Za-z0-9._-]+$#'],
             'reused_attachments.*.name' => ['nullable', 'string', 'max:255'],
         ];
@@ -852,7 +859,7 @@ class PushNotificationController extends Controller
                 'path' => (string) $attachment['path'],
                 'name' => (string) ($attachment['name'] ?? basename((string) $attachment['path'])),
                 'mime_type' => (string) ($attachment['mime_type'] ?? 'application/octet-stream'),
-                'url' => asset('storage/' . ltrim((string) $attachment['path'], '/')),
+                'url' => asset('storage/'.ltrim((string) $attachment['path'], '/')),
             ])
             ->values()
             ->all();

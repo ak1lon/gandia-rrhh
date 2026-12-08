@@ -48,6 +48,27 @@ class PasswordReuseGuard
         });
     }
 
+    public function resetPassword(User $user, string $newPassword): void
+    {
+        DB::transaction(function () use ($user, $newPassword): void {
+            $lockedUser = User::query()->lockForUpdate()->findOrFail($user->getKey());
+            $currentHash = $lockedUser->getRawOriginal('password');
+
+            $this->assertNotReused($newPassword);
+            $this->assertNotInHistory($lockedUser, $newPassword);
+
+            if (is_string($currentHash) && $currentHash !== '') {
+                PasswordHistory::query()->create([
+                    'user_id' => $lockedUser->getKey(),
+                    'password_hash' => $currentHash,
+                ]);
+            }
+
+            $lockedUser->forceFill(['password' => $newPassword])->save();
+            $lockedUser->tokens()->delete();
+        });
+    }
+
     private function assertNotInHistory(User $user, string $password): void
     {
         foreach (

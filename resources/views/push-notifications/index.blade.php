@@ -3,11 +3,26 @@
 @section('content')
 <div class="space-y-4">
     <!-- Header de sección sutil -->
-    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+    <div class="flex flex-col gap-3">
         <div>
-            <h1 class="text-xl font-extrabold text-[#191f26] tracking-tight">Actualización de Notificaciones</h1>
-            <p class="text-xs text-[#707680] font-medium">Gestión y distribución de notificaciones por cargo, sección, legajo, empresa y receptores externos.</p>
+            <h1 class="text-xl font-extrabold text-[#191f26] tracking-tight">Notificaciones</h1>
+            <p class="text-xs text-[#707680] font-medium">Administrá los envíos, consultá su estado y prepará nuevas notificaciones.</p>
         </div>
+
+        <nav class="flex flex-wrap gap-2" aria-label="Secciones de notificaciones">
+            <a href="{{ route('cola-revision.index', ['vista' => 'bandeja']) }}"
+                class="rounded-xl px-3 py-2 text-xs font-bold {{ request('vista', 'bandeja') === 'bandeja' ? 'bg-[#191f26] text-white' : 'border border-[#ede7df] bg-white text-[#585f69]' }}">
+                Bandeja
+            </a>
+            <a href="{{ route('cola-revision.index', ['vista' => 'crear']) }}"
+                class="rounded-xl px-3 py-2 text-xs font-bold {{ request('vista') === 'crear' ? 'bg-[#b3493b] text-white' : 'border border-[#ede7df] bg-white text-[#585f69]' }}">
+                Nueva notificación
+            </a>
+            <a href="{{ route('cola-revision.templates.index') }}"
+                class="rounded-xl border border-[#ede7df] bg-white px-3 py-2 text-xs font-bold text-[#585f69]">
+                Plantillas y programados
+            </a>
+        </nav>
 
         @if(session('success'))
             <div class="bg-[#eaf5ef] text-[#2c7a51] px-3.5 py-1.5 rounded-xl text-xs font-bold border border-[#c1ebd4] flex items-center gap-2">
@@ -35,7 +50,7 @@
         <!-- ========================================== -->
         <!-- PANEL IZQUIERDO: FORMULARIO Y FILTROS PARA -->
         <!-- ========================================== -->
-        <div class="lg:col-span-5 bg-white rounded-2xl border border-[#ede7df] shadow-sm p-4 sm:p-5 flex flex-col justify-between">
+        <div id="notificationComposerPanel" class="{{ request('vista', 'bandeja') === 'crear' ? 'lg:col-span-12' : 'hidden' }} bg-white rounded-2xl border border-[#ede7df] shadow-sm p-4 sm:p-5 flex flex-col justify-between">
             <form id="notificationForm" action="{{ route('cola-revision.store') }}" method="POST" enctype="multipart/form-data" class="space-y-3.5">
                 @csrf
 
@@ -196,10 +211,6 @@
                             <input type="radio" name="filterMode" value="empresa" class="text-[#b3493b] focus:ring-0">
                             <span>Empresa</span>
                         </label>
-                        <label class="inline-flex items-center gap-1 cursor-pointer">
-                            <input type="radio" name="filterMode" value="lider" class="text-[#b3493b] focus:ring-0">
-                            <span>Líder de sucursal</span>
-                        </label>
                     </div>
 
                     <!-- Sub Filtros Dinámicos -->
@@ -263,27 +274,6 @@
                                     @endforeach
                                 </select>
                                 <i data-lucide="chevron-down" class="w-3.5 h-3.5 text-gray-500 absolute right-2.5 top-2 pointer-events-none"></i>
-                            </div>
-                        </div>
-                        <div id="filterBlockLider" class="filter-block space-y-1.5">
-                            <label class="inline-flex items-center gap-1.5 cursor-pointer select-none">
-                                <input type="checkbox" id="checkAllLideres" class="w-3.5 h-3.5 rounded border-[#ede7df] text-[#b3493b] focus:ring-0">
-                                <span class="font-bold text-[#585f69] text-[11px]">Todos los Líderes de sucursal</span>
-                            </label>
-                            <div class="flex gap-2">
-                                <select id="leaderListSelect" class="min-w-0 flex-1 px-3 py-1.5 bg-[#faf7f2] border border-[#ede7df] rounded-xl text-[#191f26] focus:outline-none focus:border-[#b3493b] text-xs">
-                                    <option value="">-- Seleccionar lista de líderes --</option>
-                                    @foreach($leaderLists as $leaderList)
-                                        <option value="{{ $leaderList->id }}" data-user-ids="{{ json_encode($leaderList->user_ids) }}">{{ $leaderList->nombre }} ({{ count($leaderList->user_ids) }})</option>
-                                    @endforeach
-                                </select>
-                                <button type="button" id="btnLoadLeaderList" class="rounded-xl bg-[#faebe8] px-3 py-1.5 text-[10px] font-bold text-[#b3493b]">Cargar lista</button>
-                            </div>
-                            <div class="flex gap-2">
-                                <input type="text" id="leaderListName" maxlength="255" autocomplete="off" placeholder="Nombre para guardar la selección actual como lista"
-                                    data-store-url="{{ route('cola-revision.leader-lists.store') }}"
-                                    class="min-w-0 flex-1 px-3 py-1.5 bg-white border border-[#ede7df] rounded-xl text-xs focus:outline-none focus:border-[#b3493b]">
-                                <button type="button" id="btnSaveLeaderList" class="rounded-xl border border-[#b3493b] px-3 py-1.5 text-[10px] font-bold text-[#b3493b] hover:bg-[#faebe8]">Guardar lista</button>
                             </div>
                         </div>
                     </div>
@@ -520,7 +510,7 @@
         <!-- ========================================== -->
         <!-- PANEL DERECHO: GRILLA DE NOTIFICACIONES Y DETALLE -->
         <!-- ========================================== -->
-        <div class="lg:col-span-7 flex flex-col gap-4">
+        <div id="notificationInboxPanel" class="{{ request('vista', 'bandeja') === 'crear' ? 'hidden' : 'lg:col-span-12' }} flex flex-col gap-4">
             <section class="rounded-2xl border border-[#ede7df] bg-white p-3 shadow-sm" aria-labelledby="globalTrackingTitle">
                 <div class="mb-2 flex flex-wrap items-baseline justify-between gap-2">
                     <h2 id="globalTrackingTitle" class="text-[11px] font-extrabold uppercase tracking-wide text-[#191f26]">
@@ -1933,18 +1923,13 @@ document.addEventListener('DOMContentLoaded', function() {
     const blockSeccion = document.getElementById('filterBlockSeccion');
     const blockLegajo = document.getElementById('filterBlockLegajo');
     const blockEmpresa = document.getElementById('filterBlockEmpresa');
-    const blockLider = document.getElementById('filterBlockLider');
 
     function highlightActiveFilterMode() {
         const activeMode = document.querySelector('input[name="filterMode"]:checked').value;
-        [blockCargo, blockSeccion, blockLegajo, blockEmpresa].forEach(block => {
-            block.classList.toggle('hidden', activeMode === 'lider');
-        });
         blockCargo.classList.toggle('opacity-40', activeMode !== 'cargo');
         blockSeccion.classList.toggle('opacity-40', activeMode !== 'seccion');
         blockLegajo.classList.toggle('opacity-40', activeMode !== 'legajo');
         blockEmpresa.classList.toggle('opacity-40', activeMode !== 'empresa');
-        blockLider.classList.toggle('opacity-40', activeMode !== 'lider');
     }
 
     filterRadios.forEach(radio => {
@@ -1977,11 +1962,6 @@ document.addEventListener('DOMContentLoaded', function() {
         }
         const stillCovering = bulkFilters.filter(filter => filter.checkbox.checked);
         checkRows(row => predicate(row) && !stillCovering.some(filter => filter.predicate(row)), false);
-    }
-
-    function isLeaderRow(row) {
-        const cargo = (row.dataset.cargo || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-        return cargo.includes('lider de sucursal');
     }
 
     // Checkbox "Todos los Cargos Sap"
@@ -2025,59 +2005,6 @@ document.addEventListener('DOMContentLoaded', function() {
         if (val) checkRows(row => row.dataset.empresa === val);
     });
 
-    const checkAllLideres = document.getElementById('checkAllLideres');
-    checkAllLideres.addEventListener('change', function() {
-        toggleBulk(checkAllLideres, isLeaderRow);
-    });
-
-    const leaderListSelect = document.getElementById('leaderListSelect');
-    document.getElementById('btnLoadLeaderList').addEventListener('click', function() {
-        const option = leaderListSelect.selectedOptions[0];
-        if (!option || !option.value) {
-            alert('Selecciona una lista de líderes para cargar.');
-            return;
-        }
-        let userIds = [];
-        try {
-            userIds = JSON.parse(option.dataset.userIds || '[]').map(String);
-        } catch (_) {
-            userIds = [];
-        }
-        checkRows(row => userIds.includes(row.dataset.id));
-    });
-
-    document.getElementById('btnSaveLeaderList').addEventListener('click', async function() {
-        const nameInput = document.getElementById('leaderListName');
-        const nombre = nameInput.value.trim();
-        const userIds = Array.from(document.querySelectorAll('.recipient-checkbox:checked')).map(cb => Number(cb.value));
-        if (!nombre) {
-            alert('Ingresa un nombre para la lista.');
-            return;
-        }
-        if (userIds.length === 0) {
-            alert('Selecciona al menos un destinatario interno para guardar la lista.');
-            return;
-        }
-        try {
-            const response = await fetch(nameInput.dataset.storeUrl, {
-                method: 'POST',
-                headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrfToken() },
-                body: JSON.stringify({ nombre, user_ids: userIds }),
-            });
-            const result = await response.json();
-            if (!response.ok) throw new Error(firstErrorMessage(result));
-            const option = document.createElement('option');
-            option.value = String(result.id);
-            option.dataset.userIds = JSON.stringify(result.user_ids);
-            option.textContent = `${result.nombre} (${result.user_ids.length})`;
-            leaderListSelect.appendChild(option);
-            leaderListSelect.value = option.value;
-            nameInput.value = '';
-        } catch (error) {
-            alert(error.message || 'No se pudo guardar la lista.');
-        }
-    });
-
     // Checkbox "Todos los Legajos" y búsqueda rápida
     const checkAllLegajos = document.getElementById('checkAllLegajos');
     const inputSearchLegajo = document.getElementById('inputSearchLegajo');
@@ -2105,8 +2032,6 @@ document.addEventListener('DOMContentLoaded', function() {
             checkRows(row => row.dataset.seccion === selectSeccion.value);
         } else if (activeMode === 'empresa' && selectEmpresa.value) {
             checkRows(row => row.dataset.empresa === selectEmpresa.value);
-        } else if (activeMode === 'lider') {
-            checkRows(isLeaderRow);
         } else if (activeMode === 'legajo') {
             checkRows(isVisible);
         }
@@ -2121,7 +2046,6 @@ document.addEventListener('DOMContentLoaded', function() {
         checkAllSecciones.checked = false;
         checkAllLegajos.checked = false;
         checkAllEmpresas.checked = false;
-        checkAllLideres.checked = false;
         selectCargo.value = '';
         selectSeccion.value = '';
         selectEmpresa.value = '';
