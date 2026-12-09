@@ -616,35 +616,7 @@
                                             }
                                         }
                                     }
-                                    $viewerAttachments = [];
-                                    if (is_array($n->attachments)) {
-                                        foreach ($n->attachments as $attachment) {
-                                            if (! is_array($attachment)
-                                                || ($attachment['type'] ?? null) !== 'file'
-                                                || empty($attachment['path'])) {
-                                                continue;
-                                            }
-                                            $viewerAttachments[] = [
-                                                'url' => asset('storage/' . ltrim((string) $attachment['path'], '/')),
-                                                'path' => (string) $attachment['path'], 'name' => (string) ($attachment['name'] ?? basename((string) $attachment['path'])),
-                                                'mime_type' => (string) ($attachment['mime_type'] ?? 'application/octet-stream'),
-                                            ];
-                                        }
-                                    }
-                                    if ($viewerAttachments === [] && $n->image_path) {
-                                        $imageExtension = strtolower(pathinfo($n->image_path, PATHINFO_EXTENSION));
-                                        $imageMimeType = match ($imageExtension) {
-                                            'png' => 'image/png',
-                                            'gif' => 'image/gif',
-                                            'webp' => 'image/webp',
-                                            default => 'image/jpeg',
-                                        };
-                                        $viewerAttachments[] = [
-                                            'url' => asset('storage/' . ltrim($n->image_path, '/')),
-                                            'path' => $n->image_path, 'name' => basename($n->image_path),
-                                            'mime_type' => $imageMimeType,
-                                        ];
-                                    }
+                                    $viewerAttachments = $n->resolvedFileAttachments();
                                 @endphp
                                 <tr class="notification-row cursor-pointer transition select-none {{ $isSelected ? 'bg-[#faebe8] font-bold text-[#b3493b]' : 'hover:bg-[#fbf8f2] text-[#2c333e]' }}"
                                     data-id="{{ $n->id }}"
@@ -1109,7 +1081,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
         let renderedCount = 0;
         attachments.forEach(attachment => {
-            if (!attachment || attachment.type !== 'file') return;
+            if (!attachment || (attachment.type && attachment.type !== 'file')) return;
             const url = safeHttpUrl(attachment.url);
             if (!url) return;
 

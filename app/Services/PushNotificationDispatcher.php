@@ -6,7 +6,6 @@ use App\Models\PushNotification;
 use App\Models\PushNotificationRecipientTracking;
 use App\Models\User;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Storage;
 
 class PushNotificationDispatcher
 {
@@ -22,9 +21,9 @@ class PushNotificationDispatcher
             ->whereNotNull('fcm_token')
             ->get();
 
-        $fullImageUrl = $notification->image_path
-            ? url(Storage::url($notification->image_path))
-            : null;
+        $fileAttachments = $notification->resolvedFileAttachments();
+        $imageUrls = $notification->resolvedImageUrls();
+        $fullImageUrl = $imageUrls[0] ?? null;
 
         $payloadData = [
             'notification_id' => (string) $notification->id,
@@ -38,6 +37,14 @@ class PushNotificationDispatcher
 
         if ($fullImageUrl !== null) {
             $payloadData['image'] = $fullImageUrl;
+        }
+
+        if ($imageUrls !== []) {
+            $payloadData['images'] = $imageUrls;
+        }
+
+        if ($fileAttachments !== []) {
+            $payloadData['attachments'] = $fileAttachments;
         }
 
         if (! empty($notification->link_url)) {

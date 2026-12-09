@@ -8,7 +8,6 @@ use App\Models\PushNotificationRecipientTracking;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 
 class NotificationController extends Controller
 {
@@ -32,6 +31,7 @@ class NotificationController extends Controller
                 'sender',
                 'priority',
                 'image_path',
+                'attachments',
                 'link_url',
                 'action_text',
                 'notification_date',
@@ -65,6 +65,8 @@ class NotificationController extends Controller
             $buttonText = $notification->action_text === $notification->link_url
                 ? null
                 : $notification->action_text;
+            $fileAttachments = $notification->resolvedFileAttachments();
+            $imageUrls = $notification->resolvedImageUrls();
 
             return [
                 'id' => $notification->id,
@@ -73,7 +75,9 @@ class NotificationController extends Controller
                 'reason' => $notification->reason,
                 'sender' => $notification->sender,
                 'priority' => $notification->priority,
-                'image' => $notification->image_path ? url(Storage::url($notification->image_path)) : null,
+                'image' => $imageUrls[0] ?? null,
+                'images' => $imageUrls,
+                'attachments' => $fileAttachments,
                 'link' => $notification->link_url,
                 'link_url' => $notification->link_url,
                 'url' => $notification->link_url,

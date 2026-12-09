@@ -454,8 +454,30 @@ class ScheduledPushNotificationTest extends TestCase
         $firstImage = UploadedFile::fake()->createWithContent('primera.png', $pngContent);
         $secondImage = UploadedFile::fake()->createWithContent('segunda.png', $pngContent);
 
+        $capturedPayload = null;
+        $capturedCover = null;
         $mock = Mockery::mock(FirebaseNotificationService::class);
-        $mock->shouldReceive('sendToDevice')->once()->andReturn(['success' => true]);
+        $mock->shouldReceive('sendToDevice')
+            ->once()
+            ->withArgs(function (
+                string $token,
+                string $title,
+                string $body,
+                ?string $imageUrl,
+                array $data,
+            ) use (&$capturedPayload, &$capturedCover): bool {
+                $capturedCover = $imageUrl;
+                $capturedPayload = $data;
+
+                return $token === 'fcm-token-empleado-1'
+                    && $imageUrl !== null
+                    && isset($data['images'], $data['attachments'])
+                    && is_array($data['images'])
+                    && count($data['images']) === 2
+                    && is_array($data['attachments'])
+                    && count($data['attachments']) === 2;
+            })
+            ->andReturn(['success' => true]);
         $this->app->instance(FirebaseNotificationService::class, $mock);
 
         $this->actingAs($admin)
@@ -477,6 +499,22 @@ class ScheduledPushNotificationTest extends TestCase
             $this->assertSame('image/png', $attachment['mime_type']);
             Storage::disk('public')->assertExists($attachment['path']);
         }
+
+        $expectedUrls = $notification->resolvedImageUrls();
+        $this->assertCount(2, $expectedUrls);
+        $this->assertSame($expectedUrls[0], $capturedCover);
+        $this->assertSame($expectedUrls, $capturedPayload['images']);
+
+        $apiResponse = $this->actingAs($empleado, 'sanctum')
+            ->getJson('/api/notifications')
+            ->assertOk();
+
+        $apiItem = $apiResponse->json('0');
+        $this->assertSame($expectedUrls[0], $apiItem['image']);
+        $this->assertSame($expectedUrls, $apiItem['images']);
+        $this->assertCount(2, $apiItem['attachments']);
+        $this->assertSame('file', $apiItem['attachments'][0]['type']);
+        $this->assertSame('file', $apiItem['attachments'][1]['type']);
     }
 
     public function test_rechaza_archivo_cuyo_mime_no_coincide_con_el_tipo_permitido(): void

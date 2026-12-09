@@ -302,6 +302,7 @@ class PushNotificationController extends Controller
             $notificationData['url'] = $notification->link_url;
             $notificationData['action_text'] = $buttonText;
             $notificationData['button_text'] = $buttonText;
+            $notificationData['attachments'] = $notification->resolvedFileAttachments();
         }
 
         return response()->json([
@@ -355,19 +356,12 @@ class PushNotificationController extends Controller
             ];
         }))->values();
 
-        $attachments = collect($notification->attachments ?? [])
-            ->map(function (mixed $attachment): mixed {
-                if (! is_array($attachment)) {
-                    return $attachment;
-                }
-
-                if (($attachment['type'] ?? null) === 'file' && ! empty($attachment['path'])) {
-                    $attachment['url'] = asset('storage/'.ltrim((string) $attachment['path'], '/'));
-                }
-
-                return $attachment;
-            })
+        $fileAttachments = $notification->resolvedFileAttachments();
+        $linkAttachments = collect($notification->attachments ?? [])
+            ->filter(static fn (mixed $attachment): bool => is_array($attachment) && ($attachment['type'] ?? null) === 'link')
+            ->values()
             ->all();
+        $attachments = [...$fileAttachments, ...$linkAttachments];
 
         return response()->json([
             'notification' => [
@@ -856,10 +850,11 @@ class PushNotificationController extends Controller
                 && ($attachment['type'] ?? null) === 'file'
                 && ! empty($attachment['path']))
             ->map(static fn (array $attachment): array => [
+                'type' => 'file',
                 'path' => (string) $attachment['path'],
                 'name' => (string) ($attachment['name'] ?? basename((string) $attachment['path'])),
                 'mime_type' => (string) ($attachment['mime_type'] ?? 'application/octet-stream'),
-                'url' => asset('storage/'.ltrim((string) $attachment['path'], '/')),
+                'url' => url(Storage::url(ltrim((string) $attachment['path'], '/'))),
             ])
             ->values()
             ->all();
