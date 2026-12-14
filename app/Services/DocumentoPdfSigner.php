@@ -22,25 +22,33 @@ class DocumentoPdfSigner
         $pdf = new Fpdi;
         $pdf->SetAutoPageBreak(false);
 
-        $cantidadPaginas = $pdf->setSourceFile($archivoPath);
-        if ($cantidadPaginas < 1) {
+        try {
+            $cantidadPaginas = $pdf->setSourceFile($archivoPath);
+            if ($cantidadPaginas < 1) {
+                throw ValidationException::withMessages([
+                    'archivo' => 'El PDF no contiene páginas para firmar.',
+                ]);
+            }
+
+            for ($numeroPagina = 1; $numeroPagina <= $cantidadPaginas; $numeroPagina++) {
+                $pagina = $pdf->importPage($numeroPagina);
+                $tamano = $pdf->getTemplateSize($pagina);
+                $pdf->AddPage($tamano['orientation'], [$tamano['width'], $tamano['height']]);
+                $pdf->useTemplate($pagina);
+
+                if ($numeroPagina === $cantidadPaginas) {
+                    $this->agregarSello($pdf, $tamano, $firmaPath, $usuario, $datos, $firmadoAt);
+                }
+            }
+
+            return $pdf->Output('', 'S');
+        } catch (ValidationException $e) {
+            throw $e;
+        } catch (\Throwable $e) {
             throw ValidationException::withMessages([
-                'archivo' => 'El PDF no contiene páginas para firmar.',
+                'archivo' => 'No se pudo estampar la firma en el PDF: '.$e->getMessage(),
             ]);
         }
-
-        for ($numeroPagina = 1; $numeroPagina <= $cantidadPaginas; $numeroPagina++) {
-            $pagina = $pdf->importPage($numeroPagina);
-            $tamano = $pdf->getTemplateSize($pagina);
-            $pdf->AddPage($tamano['orientation'], [$tamano['width'], $tamano['height']]);
-            $pdf->useTemplate($pagina);
-
-            if ($numeroPagina === $cantidadPaginas) {
-                $this->agregarSello($pdf, $tamano, $firmaPath, $usuario, $datos, $firmadoAt);
-            }
-        }
-
-        return $pdf->Output('', 'S');
     }
 
     /**

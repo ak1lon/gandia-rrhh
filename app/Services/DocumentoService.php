@@ -6,8 +6,8 @@ use App\Models\Documento;
 use App\Models\DocumentoPublicacion;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 
 class DocumentoService
 {
@@ -61,47 +61,40 @@ class DocumentoService
             $conforme = array_key_exists('conforme', $datos) ? (bool) $datos['conforme'] : true;
             $codigoDisconformidad = $conforme ? null : ($datos['codigo_disconformidad'] ?? null);
 
-            $firmaPath = null;
-            $rubricaPath = $usuario->rubrica_path;
-            if (is_string($rubricaPath) && $rubricaPath !== '' && $disk->exists($rubricaPath)) {
-                $firmaBytes = $disk->get($rubricaPath);
-                if (is_string($firmaBytes) && $firmaBytes !== '') {
-                    $candidateFirmaPath = "documentos/{$usuario->id}/firmas/{$documento->id}.png";
-                    if ($disk->put($candidateFirmaPath, $firmaBytes)) {
-                        $firmaPath = $candidateFirmaPath;
-                    }
-                }
+            $firmaBytes = $this->resolverRubricaBytes($usuario, $datos, $disk);
+            $firmaPath = "documentos/{$usuario->id}/firmas/{$documento->id}.png";
+            if (! $disk->put($firmaPath, $firmaBytes)) {
+                throw ValidationException::withMessages([
+                    'firma' => 'No se pudo guardar la rúbrica de la firma.',
+                ]);
             }
 
-            $archivoFirmadoPath = null;
             if (
-                is_string($documento->archivo_path)
-                && $documento->archivo_path !== ''
-                && $disk->exists($documento->archivo_path)
+                ! is_string($documento->archivo_path)
+                || $documento->archivo_path === ''
+                || ! $disk->exists($documento->archivo_path)
             ) {
-                try {
-                    $candidatePdfPath = "documentos/{$usuario->id}/firmados/{$documento->id}.pdf";
-                    $pdfFirmado = $this->pdfSigner->estampar(
-                        $disk->path($documento->archivo_path),
-                        $firmaPath !== null ? $disk->path($firmaPath) : null,
-                        $usuario,
-                        [
-                            'conforme' => $conforme,
-                            'codigo_disconformidad' => $codigoDisconformidad,
-                        ],
-                        $firmadoAt,
-                    );
+                throw ValidationException::withMessages([
+                    'archivo' => 'No se encuentra el PDF original para generar la copia firmada.',
+                ]);
+            }
 
-                    if ($disk->put($candidatePdfPath, $pdfFirmado)) {
-                        $archivoFirmadoPath = $candidatePdfPath;
-                    }
-                } catch (\Throwable $e) {
-                    Log::warning('No se pudo estampar el sello en el PDF al firmar (MVP fallback)', [
-                        'documento_id' => $documento->id,
-                        'user_id' => $usuario->id,
-                        'error' => $e->getMessage(),
-                    ]);
-                }
+            $archivoFirmadoPath = "documentos/{$usuario->id}/firmados/{$documento->id}.pdf";
+            $pdfFirmado = $this->pdfSigner->estampar(
+                $disk->path($documento->archivo_path),
+                $disk->path($firmaPath),
+                $usuario,
+                [
+                    'conforme' => $conforme,
+                    'codigo_disconformidad' => $codigoDisconformidad,
+                ],
+                $firmadoAt,
+            );
+
+            if (! $disk->put($archivoFirmadoPath, $pdfFirmado)) {
+                throw ValidationException::withMessages([
+                    'archivo' => 'No se pudo guardar el PDF firmado en el almacenamiento.',
+                ]);
             }
 
             $documento->forceFill([
@@ -116,5 +109,73 @@ class DocumentoService
 
             return $documento;
         });
+    }
+
+    /**
+     * @param  array<string, mixed>  $datos
+     */
+    private function resolverRubricaBytes(User $usuario, array $datos, \Illuminate\Contracts\Filesystem\Filesystem $disk): string
+    {
+        $bytes = null;
+
+        if (is_string($datos['rubrica'] ?? null) && trim($datos['rubrica']) !== '') {
+            $clean = preg_replace('/^data:image\/[a-zA-Z0-9+.-]+;base64,/i', '', trim($datos['rubrica'])) ?? '';
+            $decoded = base64_decode($clean, true);
+            if ($decoded !== false && $decoded !== '') {
+                $bytes = $decoded;
+                $userRubricaPath = "firmas/{$usuario->id}.png";
+                if ($disk->put($userRubricaPath, $this->normalizarPng($bytes))) {
+                    $usuario->forceFill(['rubrica_path' => $userRubricaPath])->save();
+                }
+            }
+        }
+
+        if ($bytes === null) {
+            $rubricaPath = $usuario->rubrica_path;
+            if (! is_string($rubricaPath) || $rubricaPath === '' || ! $disk->exists($rubricaPath)) {
+                throw ValidationException::withMessages([
+                    'firma' => 'Es obligatorio tener una rúbrica registrada para firmar.',
+                ]);
+            }
+            $bytes = $disk->get($rubricaPath);
+        }
+
+        if (! is_string($bytes) || $bytes === '') {
+            throw ValidationException::withMessages([
+                'firma' => 'La rúbrica registrada está vacía o es inválida.',
+            ]);
+        }
+
+        return $this->normalizarPng($bytes);
+    }
+
+    private function normalizarPng(string $bytes): string
+    {
+        if (! function_exists('imagecreatefromstring') || ! function_exists('imagepng')) {
+            return $bytes;
+        }
+
+        $src = @imagecreatefromstring($bytes);
+        if ($src === false) {
+            throw ValidationException::withMessages([
+                'firma' => 'La rúbrica no es una imagen válida.',
+            ]);
+        }
+
+        $width = imagesx($src);
+        $height = imagesy($src);
+        $dst = imagecreatetruecolor($width, $height);
+        $white = imagecolorallocate($dst, 255, 255, 255);
+        imagefill($dst, 0, 0, $white);
+        imagecopy($dst, $src, 0, 0, 0, 0, $width, $height);
+
+        ob_start();
+        imagepng($dst);
+        $png = ob_get_clean();
+
+        imagedestroy($src);
+        imagedestroy($dst);
+
+        return is_string($png) && $png !== '' ? $png : $bytes;
     }
 }

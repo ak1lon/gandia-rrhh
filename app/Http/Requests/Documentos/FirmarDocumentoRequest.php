@@ -34,6 +34,7 @@ class FirmarDocumentoRequest extends FormRequest
                 'string',
                 'max:80',
             ],
+            'rubrica' => ['nullable', 'string', 'max:2000000'],
         ];
     }
 }
