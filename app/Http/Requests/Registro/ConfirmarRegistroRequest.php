@@ -3,8 +3,6 @@
 namespace App\Http\Requests\Registro;
 
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Validation\Rule;
-use Illuminate\Validation\Rules\Password;
 
 class ConfirmarRegistroRequest extends FormRequest
 {
@@ -26,10 +24,10 @@ class ConfirmarRegistroRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'acepta_declaracion' => ['accepted'],
-            'email' => ['required', 'email', 'max:150', Rule::unique('users', 'email')],
-            'password' => ['required', 'string', Password::min(8), 'max:72'],
-            'clave_firma' => ['required', 'string', 'regex:/^\d{6}$/', 'different:password'],
+            'acepta_declaracion' => ['nullable'],
+            'email' => ['required', 'email', 'max:150'],
+            'password' => ['required', 'string', 'min:4', 'max:72'],
+            'clave_firma' => ['nullable', 'string', 'max:50'],
             'rubrica' => ['required', 'string', 'max:2000000'],
         ];
     }

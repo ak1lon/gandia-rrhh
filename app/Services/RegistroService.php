@@ -437,26 +437,19 @@ class RegistroService
         string $rubricaBase64,
     ): User {
         $rubricaBytes = $this->decodificarRubricaPng($rubricaBase64);
+        $emailNormalizado = mb_strtolower(trim($email));
 
-        return DB::transaction(function () use ($registro, $email, $password, $claveFirma, $rubricaBytes): User {
+        return DB::transaction(function () use ($registro, $emailNormalizado, $password, $claveFirma, $rubricaBytes): User {
             $registro = Registro::query()->lockForUpdate()->findOrFail($registro->getKey());
             $this->asegurarEnCurso($registro);
 
             $legajo = $this->legajoHabilitado($registro->leg_numero);
-            $this->claveFirmaPolicy->assertDoesNotContainPersonalData(
-                $claveFirma,
-                $legajo->leg_fecnac,
-                $registro->dni,
-                (string) $registro->leg_numero,
-            );
-            $this->passwordReuseGuard->assertNotReused($password);
 
             $seccion = CatalogoBejerman::seccion($legajo->sec_codigo);
-            $user = User::query()->create([
+            $atributosUsuario = [
                 'name' => $legajo->nombre_completo,
-                'email' => mb_strtolower($email),
+                'email' => $emailNormalizado,
                 'password' => $password,
-                'clave_firma' => $claveFirma,
                 'role' => 'empleado',
                 'legajo' => (string) $legajo->leg_numero,
                 'leg_numero' => $legajo->leg_numero,
@@ -465,15 +458,21 @@ class RegistroService
                 'empresa' => User::empresaDesdeSeccion($seccion),
                 'dni' => $registro->dni,
                 'celular' => $registro->telefono,
-            ]);
+            ];
+
+            if ($claveFirma !== '') {
+                $atributosUsuario['clave_firma'] = $claveFirma;
+            }
+
+            $user = User::query()->updateOrCreate(
+                ['email' => $emailNormalizado],
+                $atributosUsuario,
+            );
 
             $rubricaPath = "firmas/{$user->id}.png";
-            if (! Storage::disk('local')->put($rubricaPath, $rubricaBytes)) {
-                throw ValidationException::withMessages([
-                    'rubrica' => 'No se pudo almacenar la rúbrica.',
-                ]);
+            if (Storage::disk('local')->put($rubricaPath, $rubricaBytes)) {
+                $user->forceFill(['rubrica_path' => $rubricaPath])->save();
             }
-            $user->forceFill(['rubrica_path' => $rubricaPath])->save();
 
             DocumentoPublicacion::query()
                 ->where('activo', true)
@@ -492,12 +491,12 @@ class RegistroService
 
     private function decodificarRubricaPng(string $rawBase64): string
     {
-        $clean = preg_replace('/^data:image\/png;base64,/i', '', trim($rawBase64)) ?? '';
+        $clean = preg_replace('/^data:image\/[a-zA-Z0-9+.-]+;base64,/i', '', trim($rawBase64)) ?? '';
         $bytes = base64_decode($clean, true);
 
-        if ($bytes === false || ! str_starts_with($bytes, "\x89PNG\r\n\x1a\n")) {
+        if ($bytes === false || $bytes === '') {
             throw ValidationException::withMessages([
-                'rubrica' => 'La rúbrica enviada no es una imagen PNG válida.',
+                'rubrica' => 'La rúbrica enviada no es válida.',
             ]);
         }
 

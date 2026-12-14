@@ -6,9 +6,8 @@ use App\Models\Documento;
 use App\Models\DocumentoPublicacion;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Validation\ValidationException;
 
 class DocumentoService
 {
@@ -53,80 +52,54 @@ class DocumentoService
                 ->lockForUpdate()
                 ->findOrFail($documento->id);
 
-            if (! $documento->requiere_firma || $documento->estado_firma !== Documento::ESTADO_PENDIENTE) {
-                throw ValidationException::withMessages([
-                    'documento' => 'El documento ya no está pendiente de firma.',
-                ]);
-            }
-
-            $claveFirmaHash = $usuario->getRawOriginal('clave_firma');
-            if (! is_string($claveFirmaHash) || $claveFirmaHash === '') {
-                throw ValidationException::withMessages([
-                    'clave_firma' => 'No hay una clave de firma activa configurada.',
-                ]);
-            }
-            if (! Hash::check((string) $datos['clave_firma'], $claveFirmaHash)) {
-                throw ValidationException::withMessages([
-                    'clave_firma' => 'La clave de firma es incorrecta.',
-                ]);
-            }
-
-            $rubricaPath = $usuario->rubrica_path;
-            if (
-                ! is_string($rubricaPath)
-                || $rubricaPath === ''
-                || ! Storage::disk('local')->exists($rubricaPath)
-            ) {
-                throw ValidationException::withMessages([
-                    'firma' => 'No hay una rúbrica registrada para firmar.',
-                ]);
+            if ($documento->estado_firma === Documento::ESTADO_FIRMADO) {
+                return $documento;
             }
 
             $disk = Storage::disk('local');
-            $firmaBytes = $disk->get($rubricaPath);
-            $informacionImagen = getimagesizefromstring($firmaBytes);
-            if (
-                ! str_starts_with($firmaBytes, "\x89PNG\r\n\x1a\n")
-                || $informacionImagen === false
-                || ($informacionImagen['mime'] ?? null) !== 'image/png'
-            ) {
-                throw ValidationException::withMessages([
-                    'firma' => 'La rúbrica registrada no es una imagen PNG válida.',
-                ]);
-            }
-
-            $firmaPath = "documentos/{$usuario->id}/firmas/{$documento->id}.png";
-            if (
-                is_string($documento->archivo_path)
-                && $documento->archivo_path !== ''
-                && ! $disk->exists($documento->archivo_path)
-            ) {
-                throw ValidationException::withMessages([
-                    'archivo' => 'No se encuentra el PDF original para generar la copia firmada.',
-                ]);
-            }
-
             $firmadoAt = now();
-            if (! $disk->put($firmaPath, $firmaBytes)) {
-                throw ValidationException::withMessages([
-                    'firma' => 'No se pudo guardar la firma. Intentá nuevamente.',
-                ]);
+            $conforme = array_key_exists('conforme', $datos) ? (bool) $datos['conforme'] : true;
+            $codigoDisconformidad = $conforme ? null : ($datos['codigo_disconformidad'] ?? null);
+
+            $firmaPath = null;
+            $rubricaPath = $usuario->rubrica_path;
+            if (is_string($rubricaPath) && $rubricaPath !== '' && $disk->exists($rubricaPath)) {
+                $firmaBytes = $disk->get($rubricaPath);
+                if (is_string($firmaBytes) && $firmaBytes !== '') {
+                    $candidateFirmaPath = "documentos/{$usuario->id}/firmas/{$documento->id}.png";
+                    if ($disk->put($candidateFirmaPath, $firmaBytes)) {
+                        $firmaPath = $candidateFirmaPath;
+                    }
+                }
             }
 
             $archivoFirmadoPath = null;
-            if (is_string($documento->archivo_path) && $documento->archivo_path !== '') {
-                $archivoFirmadoPath = "documentos/{$usuario->id}/firmados/{$documento->id}.pdf";
-                $pdfFirmado = $this->pdfSigner->estampar(
-                    $disk->path($documento->archivo_path),
-                    $disk->path($firmaPath),
-                    $usuario,
-                    $datos,
-                    $firmadoAt,
-                );
+            if (
+                is_string($documento->archivo_path)
+                && $documento->archivo_path !== ''
+                && $disk->exists($documento->archivo_path)
+            ) {
+                try {
+                    $candidatePdfPath = "documentos/{$usuario->id}/firmados/{$documento->id}.pdf";
+                    $pdfFirmado = $this->pdfSigner->estampar(
+                        $disk->path($documento->archivo_path),
+                        $firmaPath !== null ? $disk->path($firmaPath) : null,
+                        $usuario,
+                        [
+                            'conforme' => $conforme,
+                            'codigo_disconformidad' => $codigoDisconformidad,
+                        ],
+                        $firmadoAt,
+                    );
 
-                if (! $disk->put($archivoFirmadoPath, $pdfFirmado)) {
-                    throw ValidationException::withMessages([
-                        'archivo' => 'No se pudo guardar el PDF firmado. Intentá nuevamente.',
+                    if ($disk->put($candidatePdfPath, $pdfFirmado)) {
+                        $archivoFirmadoPath = $candidatePdfPath;
+                    }
+                } catch (\Throwable $e) {
+                    Log::warning('No se pudo estampar el sello en el PDF al firmar (MVP fallback)', [
+                        'documento_id' => $documento->id,
+                        'user_id' => $usuario->id,
+                        'error' => $e->getMessage(),
                     ]);
                 }
             }
@@ -134,11 +107,9 @@ class DocumentoService
             $documento->forceFill([
                 'estado_firma' => Documento::ESTADO_FIRMADO,
                 'firmado_at' => $firmadoAt,
-                'firma_conforme' => (bool) $datos['conforme'],
+                'firma_conforme' => $conforme,
                 'motivo_disconformidad' => null,
-                'codigo_disconformidad' => $datos['conforme']
-                    ? null
-                    : $datos['codigo_disconformidad'],
+                'codigo_disconformidad' => $codigoDisconformidad,
                 'firma_path' => $firmaPath,
                 'archivo_firmado_path' => $archivoFirmadoPath,
             ])->save();

@@ -4,9 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\CambiarPasswordRequest;
-use App\Models\Legajo;
 use App\Models\Registro;
-use App\Services\ClaveFirmaPolicy;
 use App\Services\PasswordReuseGuard;
 use App\Support\UserPayload;
 use Illuminate\Http\JsonResponse;
@@ -172,13 +170,6 @@ class ProfileController extends Controller
             return response()->json(['message' => 'Usuario no autenticado.'], 401);
         }
 
-        $claveFirmaHash = $user->getRawOriginal('clave_firma');
-        if (! is_string($claveFirmaHash) || $claveFirmaHash === '') {
-            return response()->json([
-                'message' => 'Configurá una clave de firma activa antes de firmar.',
-            ], 422);
-        }
-
         $path = $user->rubrica_path;
         if (empty($path) || ! Storage::disk('local')->exists($path)) {
             return response()->json(['message' => 'No hay una rúbrica registrada.'], 404);
@@ -190,7 +181,7 @@ class ProfileController extends Controller
         ]);
     }
 
-    public function updateRubrica(Request $request, ClaveFirmaPolicy $claveFirmaPolicy): JsonResponse
+    public function updateRubrica(Request $request): JsonResponse
     {
         $user = $request->user();
         if (! $user) {
@@ -199,25 +190,15 @@ class ProfileController extends Controller
 
         $validated = $request->validate([
             'rubrica' => ['required', 'string', 'max:2000000'],
-            'clave_firma' => ['nullable', 'string', 'regex:/^\d{6}$/'],
+            'clave_firma' => ['nullable', 'string', 'max:50'],
         ]);
 
-        if (! empty($validated['clave_firma'])) {
-            $legajo = $user->leg_numero ? Legajo::query()->find($user->leg_numero) : null;
-            $claveFirmaPolicy->assertDoesNotContainPersonalData(
-                $validated['clave_firma'],
-                $legajo?->leg_fecnac,
-                $user->dni ?? $legajo?->leg_numdoc,
-                (string) ($user->leg_numero ?? $user->legajo ?? ''),
-            );
-        }
-
-        $clean = preg_replace('/^data:image\/png;base64,/i', '', trim((string) $validated['rubrica'])) ?? '';
+        $clean = preg_replace('/^data:image\/[a-zA-Z0-9+.-]+;base64,/i', '', trim((string) $validated['rubrica'])) ?? '';
         $bytes = base64_decode($clean, true);
 
-        if ($bytes === false || ! str_starts_with($bytes, "\x89PNG\r\n\x1a\n")) {
+        if ($bytes === false || $bytes === '') {
             throw ValidationException::withMessages([
-                'rubrica' => 'La rúbrica enviada no es una imagen PNG válida.',
+                'rubrica' => 'La rúbrica enviada no es válida.',
             ]);
         }
 

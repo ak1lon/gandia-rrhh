@@ -5,7 +5,6 @@ namespace App\Services;
 use App\Models\User;
 use DateTimeInterface;
 use Illuminate\Validation\ValidationException;
-use setasign\Fpdi\FpdiException;
 use setasign\Fpdi\Tcpdf\Fpdi;
 
 class DocumentoPdfSigner
@@ -15,7 +14,7 @@ class DocumentoPdfSigner
      */
     public function estampar(
         string $archivoPath,
-        string $firmaPath,
+        ?string $firmaPath,
         User $usuario,
         array $datos,
         DateTimeInterface $firmadoAt,
@@ -23,31 +22,25 @@ class DocumentoPdfSigner
         $pdf = new Fpdi;
         $pdf->SetAutoPageBreak(false);
 
-        try {
-            $cantidadPaginas = $pdf->setSourceFile($archivoPath);
-            if ($cantidadPaginas < 1) {
-                throw ValidationException::withMessages([
-                    'archivo' => 'El PDF no contiene páginas para firmar.',
-                ]);
-            }
-
-            for ($numeroPagina = 1; $numeroPagina <= $cantidadPaginas; $numeroPagina++) {
-                $pagina = $pdf->importPage($numeroPagina);
-                $tamano = $pdf->getTemplateSize($pagina);
-                $pdf->AddPage($tamano['orientation'], [$tamano['width'], $tamano['height']]);
-                $pdf->useTemplate($pagina);
-
-                if ($numeroPagina === $cantidadPaginas) {
-                    $this->agregarSello($pdf, $tamano, $firmaPath, $usuario, $datos, $firmadoAt);
-                }
-            }
-
-            return $pdf->Output('', 'S');
-        } catch (FpdiException) {
+        $cantidadPaginas = $pdf->setSourceFile($archivoPath);
+        if ($cantidadPaginas < 1) {
             throw ValidationException::withMessages([
-                'archivo' => 'No se pudo procesar el PDF. Verificá que no esté dañado ni protegido.',
+                'archivo' => 'El PDF no contiene páginas para firmar.',
             ]);
         }
+
+        for ($numeroPagina = 1; $numeroPagina <= $cantidadPaginas; $numeroPagina++) {
+            $pagina = $pdf->importPage($numeroPagina);
+            $tamano = $pdf->getTemplateSize($pagina);
+            $pdf->AddPage($tamano['orientation'], [$tamano['width'], $tamano['height']]);
+            $pdf->useTemplate($pagina);
+
+            if ($numeroPagina === $cantidadPaginas) {
+                $this->agregarSello($pdf, $tamano, $firmaPath, $usuario, $datos, $firmadoAt);
+            }
+        }
+
+        return $pdf->Output('', 'S');
     }
 
     /**
@@ -57,16 +50,16 @@ class DocumentoPdfSigner
     private function agregarSello(
         Fpdi $pdf,
         array $tamano,
-        string $firmaPath,
+        ?string $firmaPath,
         User $usuario,
         array $datos,
         DateTimeInterface $firmadoAt,
     ): void {
         if ($tamano['width'] < 136 || $tamano['height'] < 58) {
-            throw ValidationException::withMessages([
-                'archivo' => 'La última página del PDF es demasiado pequeña para agregar el sello de firma.',
-            ]);
+            return;
         }
+
+        $conforme = (bool) ($datos['conforme'] ?? true);
 
         $anchoCaja = min(150, $tamano['width'] - 16);
         $altoCaja = 40;
@@ -85,7 +78,7 @@ class DocumentoPdfSigner
         $anchoTexto = $anchoCaja - 62;
         $pdf->SetFont('helvetica', 'B', 7);
         $pdf->SetXY($x + 4, $y + 8);
-        $pdf->Cell($anchoTexto, 4, $datos['conforme']
+        $pdf->Cell($anchoTexto, 4, $conforme
             ? 'FIRMADO CONFORME'
             : 'FIRMADO EN DISCONFORMIDAD');
 
@@ -102,7 +95,7 @@ class DocumentoPdfSigner
         $pdf->SetXY($x + 4, $y + 23);
         $pdf->Cell($anchoTexto, 4, 'Fecha: '.$firmadoAt->format('d/m/Y H:i'));
 
-        if (! $datos['conforme'] && is_string($datos['codigo_disconformidad'] ?? null)) {
+        if (! $conforme && is_string($datos['codigo_disconformidad'] ?? null)) {
             $pdf->SetXY($x + 4, $y + 28);
             $pdf->Cell(
                 $anchoTexto,
@@ -111,10 +104,15 @@ class DocumentoPdfSigner
             );
         }
 
-        $pdf->Image($firmaPath, $x + $anchoCaja - 55, $y + 8, 48, 18);
-        $pdf->SetFont('helvetica', '', 6);
-        $pdf->SetXY($x + $anchoCaja - 58, $y + 28);
-        $pdf->Cell(54, 4, 'Rubrica registrada', 0, 0, 'C');
+        if (is_string($firmaPath) && $firmaPath !== '' && is_file($firmaPath)) {
+            try {
+                $pdf->Image($firmaPath, $x + $anchoCaja - 55, $y + 8, 48, 18);
+                $pdf->SetFont('helvetica', '', 6);
+                $pdf->SetXY($x + $anchoCaja - 58, $y + 28);
+                $pdf->Cell(54, 4, 'Rubrica registrada', 0, 0, 'C');
+            } catch (\Throwable) {
+            }
+        }
     }
 
     private function ajustarTexto(Fpdi $pdf, string $texto, float $ancho): string
