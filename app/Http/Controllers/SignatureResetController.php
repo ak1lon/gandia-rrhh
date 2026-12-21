@@ -4,12 +4,15 @@ namespace App\Http\Controllers;
 
 use App\Models\SignatureResetRequest;
 use App\Services\ClaveFirmaPolicy;
+use App\Services\FirebaseNotificationService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\View\View;
 
 class SignatureResetController extends Controller
 {
+    public function __construct(private readonly FirebaseNotificationService $firebaseNotifications) {}
+
     public function index(Request $request): View
     {
         abort_unless($request->user()?->role === 'admin', 403);
@@ -34,7 +37,15 @@ class SignatureResetController extends Controller
             'expires_at' => now()->addMinutes(30),
         ])->save();
 
-        return back()->with('reset_link', url('/firma-clave/reset/'.$token));
+        $resetLink = url('/firma-clave/reset/'.$token);
+        $this->sendResetNotification(
+            $resetRequest,
+            'Solicitud de clave aprobada',
+            'Tu solicitud fue aprobada. Podés crear una nueva clave desde el enlace recibido.',
+            $resetLink,
+        );
+
+        return back()->with('reset_link', $resetLink);
     }
 
     public function reject(Request $request, SignatureResetRequest $resetRequest)
@@ -48,7 +59,51 @@ class SignatureResetController extends Controller
             'reviewed_at' => now(),
         ])->save();
 
+        $this->sendResetNotification(
+            $resetRequest,
+            'Solicitud de clave rechazada',
+            'Tu solicitud de reseteo de clave de firma fue rechazada.',
+            null,
+        );
+
         return back();
+    }
+
+    private function sendResetNotification(
+        SignatureResetRequest $resetRequest,
+        string $title,
+        string $body,
+        ?string $link,
+    ): void {
+        $resetRequest->loadMissing('user');
+        $employee = $resetRequest->user;
+        $fcmToken = is_string($employee?->fcm_token) ? trim($employee->fcm_token) : '';
+
+        if ($fcmToken === '') {
+            return;
+        }
+
+        $data = [
+            'type' => 'signature_reset',
+            'signature_reset_status' => $resetRequest->status,
+        ];
+        if ($link !== null) {
+            $data['link'] = $link;
+            $data['action_text'] = 'Crear clave';
+        }
+
+        $result = $this->firebaseNotifications->sendToDevice(
+            $fcmToken,
+            $title,
+            $body,
+            null,
+            $data,
+            'alta',
+        );
+
+        if (($result['invalid_token'] ?? false) === true) {
+            $employee->forceFill(['fcm_token' => null])->save();
+        }
     }
 
     public function resetForm(string $token): View
