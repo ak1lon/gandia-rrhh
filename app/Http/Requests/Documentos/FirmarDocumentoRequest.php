@@ -27,7 +27,7 @@ class FirmarDocumentoRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'clave_firma' => ['nullable', 'string', 'max:50'],
+            'clave_firma' => ['required', 'string', 'regex:/^\d{6}$/'],
             'conforme' => ['nullable', 'boolean'],
             'codigo_disconformidad' => [
                 'nullable',

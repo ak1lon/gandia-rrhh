@@ -3,6 +3,7 @@
 use App\Http\Controllers\PushNotificationController;
 use App\Http\Controllers\ReciboSueldoController;
 use App\Http\Controllers\RrhhModuleController;
+use App\Http\Controllers\SignatureResetController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
@@ -45,6 +46,14 @@ Route::get('/dashboard', function () {
 })->middleware('auth')->name('dashboard');
 
 Route::middleware('auth')->group(function () {
+    Route::get('/rrhh/firma-clave/resets', [SignatureResetController::class, 'index'])
+        ->name('rrhh.signature-resets.index');
+    Route::post('/rrhh/firma-clave/resets/{resetRequest}/aprobar', [SignatureResetController::class, 'approve'])
+        ->whereNumber('resetRequest')
+        ->name('rrhh.signature-resets.approve');
+    Route::post('/rrhh/firma-clave/resets/{resetRequest}/rechazar', [SignatureResetController::class, 'reject'])
+        ->whereNumber('resetRequest')
+        ->name('rrhh.signature-resets.reject');
     Route::get('/cola-revision', [PushNotificationController::class, 'index'])->name('cola-revision.index');
     Route::post('/cola-revision', [PushNotificationController::class, 'store'])->name('cola-revision.store');
     Route::get('/cola-revision/{notification}/detalle', [PushNotificationController::class, 'details'])
@@ -100,4 +109,10 @@ Route::middleware('auth')->group(function () {
             ->whereIn('tipo', ['consolidados', 'valorados'])
             ->name('postulaciones.listado');
     });
+
 });
+
+Route::get('/firma-clave/reset/{token}', [SignatureResetController::class, 'resetForm'])
+    ->name('signature-resets.reset-form');
+Route::post('/firma-clave/reset/{token}', [SignatureResetController::class, 'reset'])
+    ->name('signature-resets.reset');

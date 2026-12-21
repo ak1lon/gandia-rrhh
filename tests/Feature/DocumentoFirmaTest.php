@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Documento;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
 use setasign\Fpdi\Tcpdf\Fpdi;
 use Tests\TestCase;
@@ -12,6 +13,30 @@ use Tests\TestCase;
 class DocumentoFirmaTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_bloquea_la_clave_de_firma_tras_cinco_intentos_fallidos(): void
+    {
+        $usuario = User::factory()->create(['clave_firma' => '123456']);
+        $documento = $this->crearDocumento($usuario, Documento::ESTADO_PENDIENTE);
+
+        for ($intento = 1; $intento <= 5; $intento++) {
+            $this->actingAs($usuario, 'sanctum')
+                ->postJson("/api/v1/documentos/{$documento->id}/firma", [
+                    'clave_firma' => '000000',
+                    'conforme' => true,
+                ])
+                ->assertUnprocessable();
+        }
+
+        $this->assertTrue(Cache::has('signature-lock:'.$usuario->id));
+        $this->actingAs($usuario, 'sanctum')
+            ->postJson("/api/v1/documentos/{$documento->id}/firma", [
+                'clave_firma' => '123456',
+                'conforme' => true,
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('clave_firma');
+    }
 
     public function test_endpoint_de_firma_requiere_sesion_autenticada(): void
     {

@@ -14,13 +14,21 @@ class PushNotification extends Model
     use SoftDeletes;
 
     public const STATUS_PROGRAMADA = 'Programada';
+
     public const STATUS_PROCESANDO = 'Procesando';
+
     public const STATUS_ENVIADO = 'Enviado correctamente';
+
     public const STATUS_ENVIADO_ERRORES = 'Enviado con errores';
+
     public const STATUS_SIN_DISPOSITIVOS = 'Sin dispositivos registrados';
+
     public const STATUS_NO_ENVIADA = 'No enviadas';
+
     public const STATUS_CANCELADA = 'Cancelada';
+
     public const STATUS_ANULADA = 'Anulada';
+
     public const STATUS_PENDIENTE_LEGACY = 'Pendiente';
 
     protected $fillable = [
@@ -43,6 +51,7 @@ class PushNotification extends Model
         'external_recipients',
         'status',
         'firebase_responses',
+        'requiere_firma',
     ];
 
     protected $casts = [
@@ -55,6 +64,7 @@ class PushNotification extends Model
         'external_recipients' => 'array',
         'attachments' => 'array',
         'firebase_responses' => 'array',
+        'requiere_firma' => 'boolean',
     ];
 
     public function estaProgramada(): bool

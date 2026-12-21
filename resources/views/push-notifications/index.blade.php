@@ -444,6 +444,17 @@
                             <div id="reusedAttachmentInputs"></div>
                         </div>
 
+                        <div class="p-2.5 bg-[#fbf8f2] rounded-xl border border-[#ede7df]">
+                            <label class="inline-flex items-start gap-2 cursor-pointer">
+                                <input type="checkbox" name="requiere_firma" value="1" {{ old('requiere_firma') ? 'checked' : '' }}
+                                    class="mt-0.5 rounded border-[#d9d3ca] text-[#b3493b] focus:ring-[#b3493b]">
+                                <span>
+                                    <span class="block text-xs font-bold text-[#585f69]">Requiere firma</span>
+                                    <span class="block text-[10px] text-[#707680]">Genera un documento pendiente de firma para cada destinatario interno.</span>
+                                </span>
+                            </label>
+                        </div>
+
                         @php
                             $oldSendMode = old('send_mode', 'now');
                         @endphp

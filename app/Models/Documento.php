@@ -25,6 +25,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'codigo_disconformidad',
     'firma_path',
     'es_ejemplo',
+    'push_notification_id',
 ])]
 class Documento extends Model
 {

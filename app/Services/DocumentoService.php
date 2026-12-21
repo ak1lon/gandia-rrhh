@@ -4,9 +4,14 @@ namespace App\Services;
 
 use App\Models\Documento;
 use App\Models\DocumentoPublicacion;
+use App\Models\FirmaEvidencia;
 use App\Models\User;
+use Illuminate\Contracts\Filesystem\Filesystem;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class DocumentoService
@@ -47,6 +52,8 @@ class DocumentoService
     public function firmar(Documento $documento, User $usuario, array $datos): Documento
     {
         return DB::transaction(function () use ($documento, $usuario, $datos): Documento {
+            $this->validarClaveFirma($usuario, $datos);
+
             $documento = Documento::query()
                 ->where('user_id', $usuario->id)
                 ->lockForUpdate()
@@ -107,6 +114,28 @@ class DocumentoService
                 'archivo_firmado_path' => $archivoFirmadoPath,
             ])->save();
 
+            FirmaEvidencia::query()->firstOrCreate(
+                [
+                    'documento_id' => $documento->id,
+                    'user_id' => $usuario->id,
+                ],
+                [
+                    'push_notification_id' => $documento->push_notification_id,
+                    'token' => Str::random(64),
+                    'conforme' => $conforme,
+                    'codigo_disconformidad' => $codigoDisconformidad,
+                    'motivo_disconformidad' => $conforme ? null : ($datos['motivo_disconformidad'] ?? null),
+                    'pdf_original_hash' => hash('sha256', $disk->get($documento->archivo_path)),
+                    'pdf_firmado_hash' => hash('sha256', $pdfFirmado),
+                    'firma_path' => $firmaPath,
+                    'pdf_original_path' => $documento->archivo_path,
+                    'pdf_firmado_path' => $archivoFirmadoPath,
+                    'firmado_at' => $firmadoAt,
+                    'ip' => is_string($datos['_ip'] ?? null) ? substr($datos['_ip'], 0, 45) : null,
+                    'dispositivo' => is_string($datos['_dispositivo'] ?? null) ? substr($datos['_dispositivo'], 0, 500) : null,
+                ],
+            );
+
             return $documento;
         });
     }
@@ -114,7 +143,45 @@ class DocumentoService
     /**
      * @param  array<string, mixed>  $datos
      */
-    private function resolverRubricaBytes(User $usuario, array $datos, \Illuminate\Contracts\Filesystem\Filesystem $disk): string
+    private function validarClaveFirma(User $usuario, array $datos): void
+    {
+        $lockKey = 'signature-lock:'.$usuario->id;
+        $failuresKey = 'signature-failures:'.$usuario->id;
+
+        if (Cache::has($lockKey)) {
+            throw ValidationException::withMessages([
+                'clave_firma' => 'La clave de firma está bloqueada temporalmente por intentos fallidos.',
+            ]);
+        }
+
+        $clave = $datos['clave_firma'] ?? null;
+        $claveActiva = is_string($usuario->clave_firma) && $usuario->clave_firma !== '';
+
+        if (! is_string($clave) || preg_match('/^\d{6}$/', $clave) !== 1 || ! $claveActiva
+            || ! Hash::check($clave, $usuario->clave_firma)) {
+            $fallos = (int) Cache::get($failuresKey, 0) + 1;
+            if ($fallos >= 5) {
+                Cache::forget($failuresKey);
+                Cache::put($lockKey, true, now()->addMinutes(30));
+                throw ValidationException::withMessages([
+                    'clave_firma' => 'La clave de firma fue bloqueada por 30 minutos tras 5 intentos fallidos.',
+                ]);
+            }
+
+            Cache::put($failuresKey, $fallos, now()->addMinutes(30));
+            throw ValidationException::withMessages([
+                'clave_firma' => 'La clave de firma no es válida.',
+            ]);
+        }
+
+        Cache::forget($failuresKey);
+        Cache::forget($lockKey);
+    }
+
+    /**
+     * @param  array<string, mixed>  $datos
+     */
+    private function resolverRubricaBytes(User $usuario, array $datos, Filesystem $disk): string
     {
         $bytes = null;
 

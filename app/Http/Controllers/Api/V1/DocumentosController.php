@@ -50,7 +50,12 @@ class DocumentosController extends Controller
         $usuario = $request->user();
         abort_unless($usuario instanceof User && $documento->user_id === $usuario->id, 404);
 
-        $documento = $documentoService->firmar($documento, $usuario, $request->validated());
+        $datos = [
+            ...$request->validated(),
+            '_ip' => $request->ip(),
+            '_dispositivo' => substr((string) $request->userAgent(), 0, 500),
+        ];
+        $documento = $documentoService->firmar($documento, $usuario, $datos);
 
         return response()->json(['documento' => $this->serializar($documento)]);
     }
@@ -94,6 +99,7 @@ class DocumentosController extends Controller
     {
         return [
             'id' => $documento->id,
+            'push_notification_id' => $documento->push_notification_id,
             'codigo' => $documento->codigo,
             'tipo' => $documento->tipo,
             'titulo' => $documento->titulo,

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\Documento;
 use App\Models\PushNotification;
 use App\Models\PushNotificationRecipientTracking;
 use Illuminate\Http\JsonResponse;
@@ -34,6 +35,7 @@ class NotificationController extends Controller
                 'attachments',
                 'link_url',
                 'action_text',
+                'requiere_firma',
                 'notification_date',
                 'sent_at',
                 'created_at',
@@ -60,8 +62,15 @@ class NotificationController extends Controller
             ->get()
             ->keyBy('push_notification_id');
 
-        return response()->json($notifications->map(function (PushNotification $notification) use ($trackingByNotification): array {
+        return response()->json($notifications->map(function (PushNotification $notification) use ($trackingByNotification, $user): array {
             $tracking = $trackingByNotification->get($notification->id);
+            $documentoId = null;
+            if ($notification->requiere_firma) {
+                $documentoId = Documento::query()
+                    ->where('push_notification_id', $notification->id)
+                    ->where('user_id', $user->id)
+                    ->value('id');
+            }
             $buttonText = $notification->action_text === $notification->link_url
                 ? null
                 : $notification->action_text;
@@ -83,6 +92,8 @@ class NotificationController extends Controller
                 'url' => $notification->link_url,
                 'action_text' => $buttonText,
                 'button_text' => $buttonText,
+                'requiere_firma' => $notification->requiere_firma,
+                'documento_id' => $documentoId,
                 'notification_date' => $notification->notification_date?->format('Y-m-d'),
                 'created_at' => $notification->sent_at ?? $notification->created_at,
                 'es_no_leida' => $tracking?->read_at === null,

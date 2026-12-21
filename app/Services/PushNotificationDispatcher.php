@@ -11,10 +11,16 @@ class PushNotificationDispatcher
 {
     public function __construct(
         private readonly FirebaseNotificationService $firebaseService,
+        private readonly NotificationSignatureDocumentService $signatureDocumentService,
     ) {}
 
     public function dispatchNow(PushNotification $notification): PushNotification
     {
+        $documentosPorUsuario = [];
+        if ($notification->requiere_firma) {
+            $documentosPorUsuario = $this->signatureDocumentService->crearPendientes($notification);
+        }
+
         $recipientIds = is_array($notification->recipients) ? $notification->recipients : [];
 
         $users = User::whereIn('id', $recipientIds)
@@ -60,13 +66,20 @@ class PushNotificationDispatcher
 
         foreach ($users as $user) {
             $token = (string) $user->fcm_token;
+            $userPayloadData = $payloadData;
+            if ($notification->requiere_firma) {
+                $userPayloadData['requiere_firma'] = '1';
+                if (isset($documentosPorUsuario[$user->id])) {
+                    $userPayloadData['documento_id'] = (string) $documentosPorUsuario[$user->id];
+                }
+            }
 
             $response = $this->firebaseService->sendToDevice(
                 $token,
                 (string) $notification->title,
                 (string) $notification->body,
                 $fullImageUrl,
-                $payloadData,
+                $userPayloadData,
                 (string) $notification->priority,
             );
 

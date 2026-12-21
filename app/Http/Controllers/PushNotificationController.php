@@ -169,6 +169,7 @@ class PushNotificationController extends Controller
             'recipients.*' => ['integer', 'distinct', 'exists:users,id'],
             'external_recipients' => 'nullable|array|max:1000',
             'external_recipients.*' => ['integer', 'distinct', 'exists:receptores_externos,id'],
+            'requiere_firma' => 'nullable|boolean',
             'manual_dnis' => 'nullable|array|max:100',
             'manual_dnis.*' => ['required', 'string', 'regex:/^[0-9]{6,12}$/', 'distinct'],
             ...$this->attachmentRules(),
@@ -229,6 +230,7 @@ class PushNotificationController extends Controller
             'action_text' => $actionText,
             'recipients' => $recipients,
             'external_recipients' => $externalRecipientIds,
+            'requiere_firma' => $request->boolean('requiere_firma'),
         ];
 
         if ($sendMode === 'schedule') {

@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\FcmTokenController;
 use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\ProfileController;
+use App\Http\Controllers\Api\SignatureResetController;
 use App\Http\Controllers\Api\V1\DocumentosController;
 use App\Http\Controllers\Api\V1\MotivoController;
 use App\Http\Controllers\Api\V1\RegistroController;
@@ -40,6 +41,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/user/foto-perfil', [ProfileController::class, 'updateFotoPerfil']);
     Route::get('/user/foto-perfil', [ProfileController::class, 'showFotoPerfil']);
     Route::get('/user', [ProfileController::class, 'show']);
+    Route::post('/v1/firma-clave/reset-solicitudes', [SignatureResetController::class, 'store']);
 });
 
 Route::prefix('v1/documentos')->middleware(['auth:sanctum', 'throttle:20,1'])->group(function () {
