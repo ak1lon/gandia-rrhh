@@ -93,6 +93,16 @@ class RrhhMockDataService
                 'activo' => true,
             ],
             [
+                'slug' => 'firmas-clave',
+                'titulo' => 'Claves de firma',
+                'subtitulo' => 'Solicitudes de reseteo',
+                'icono' => 'lock-keyhole',
+                'acento' => 'indigo',
+                'ruta' => 'rrhh.signature-resets.index',
+                'parametros' => [],
+                'activo' => true,
+            ],
+            [
                 'slug' => 'evaluacion-desempeno',
                 'titulo' => 'Evaluación de desempeño',
                 'subtitulo' => 'Valoración y feedback',

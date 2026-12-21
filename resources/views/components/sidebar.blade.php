@@ -56,6 +56,13 @@
                 <i data-lucide="copy" class="w-3.5 h-3.5"></i>
                 <span>Notificaciones Preestablecidas</span>
             </a>
+            @if(auth()->user()?->role === 'admin')
+                <a href="{{ route('rrhh.signature-resets.index') }}"
+                    class="flex items-center gap-3.5 px-4 py-2.5 rounded-xl {{ request()->routeIs('rrhh.signature-resets.*') ? 'bg-[#28323c] text-white font-semibold' : 'hover:text-white hover:bg-[#222b34]' }} transition">
+                    <i data-lucide="lock-keyhole" class="w-4 h-4"></i>
+                    <span>Reseteos de clave de firma</span>
+                </a>
+            @endif
 
             <div class="pt-3 pb-1 px-4 text-[10px] font-bold uppercase tracking-widest text-[#5d6671]">
                 Consola Acceso
